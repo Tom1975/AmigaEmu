@@ -57,7 +57,7 @@ bool TestEngineCpu::TestOpcodeWordD2(const unsigned char opcode[2], unsigned int
 {
    Get68k()->SetDataRegister(2, reg_in);    // 
    Get68k()->SetDataSr(sr_in);             // Set X flag
-   RunOpcode(opcode, sizeof(opcode), 1);
+   RunOpcode(opcode, 2, 1);
 
    bool result = Get68k()->GetDataRegister(2) == reg_out;
    result &= (Get68k()->GetDataSr() & 0xFF) == sr_out;
@@ -70,7 +70,7 @@ bool TestEngineCpu::TestOpcodeWordD1_D2(const unsigned char opcode[2], unsigned 
    Get68k()->SetDataRegister(1, reg_in);    // 
    Get68k()->SetDataRegister(2, reg_in2);    // 
    Get68k()->SetDataSr(sr_in);             // Set X flag
-   RunOpcode(opcode, sizeof(opcode), 1);
+   RunOpcode(opcode, 2, 1);
 
    bool result = Get68k()->GetDataRegister(2) == reg_out;
    result &= (Get68k()->GetDataSr() & 0xFF) == sr_out;

@@ -110,7 +110,7 @@ bool TestOpcodeWordAsr(unsigned char opcode[2], unsigned int reg_1_in, unsigned 
    test_engine.Get68k()->SetDataRegister(1, reg_1_in);    // 
    test_engine.Get68k()->SetDataRegister(0, reg_0_in);    // 
    test_engine.Get68k()->SetDataSr(sr_in);
-   test_engine.RunOpcode(opcode, sizeof(opcode), 1);
+   test_engine.RunOpcode(opcode, 2, 1);
 
    bool result = test_engine.Get68k()->GetDataRegister(1) == reg_1_out;
    result &= test_engine.Get68k()->GetDataRegister(0) == reg_0_out;
@@ -127,7 +127,7 @@ bool TestOpcodeWordAsdMemory(unsigned char opcode[2], char addr_reg, unsigned sh
    ram[memAddr + 1] = in & 0xFF;
    test_engine.Get68k()->SetDataSr(sr_in);
    test_engine.Get68k()->SetAddressRegister(addr_reg, memAddr);
-   test_engine.RunOpcode(opcode, sizeof(opcode), 1);
+   test_engine.RunOpcode(opcode, 2, 1);
 
    bool result = (test_engine.Get68k()->GetSr() == sr_out);
    result &= (ram[memAddr] == (out >> 8));
@@ -473,7 +473,7 @@ bool TestOpcodeWordDiv(unsigned char opcode[2], unsigned int reg_6_in, unsigned 
    test_engine.Get68k()->SetDataRegister(6, reg_6_in);    // 
    test_engine.Get68k()->SetDataRegister(4, reg_4_in);    // 
    test_engine.Get68k()->SetDataSr(sr_in);
-   test_engine.RunOpcode(opcode, sizeof(opcode), 1);
+   test_engine.RunOpcode(opcode, 2, 1);
 
    bool result = test_engine.Get68k()->GetDataRegister(4) == reg_4_out;
    result &= (test_engine.Get68k()->GetDataSr() & 0xFF) == sr_out;
@@ -869,7 +869,7 @@ bool TestOpcodeSubQ(unsigned char opcode[2], unsigned int reg_in, unsigned short
    TestEngineCpu test_engine;
    test_engine.Get68k()->SetDataRegister(0, reg_in);    // 
    test_engine.Get68k()->SetDataSr(sr_in);
-   test_engine.RunOpcode(opcode, sizeof(opcode), 1);
+   test_engine.RunOpcode(opcode, 2, 1);
 
    bool result = test_engine.Get68k()->GetDataRegister(0) == reg_out;
    result &= (test_engine.Get68k()->GetDataSr() & 0xFF) == sr_out;

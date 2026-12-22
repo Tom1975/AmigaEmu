@@ -14,6 +14,9 @@ public:
       Long
    } Size;
 
+   // Instances are deleted through this base class (RegisterList)
+   virtual ~AddressingMode() = default;
+
    static unsigned int word_to_fetch_[3];
    static unsigned int mask_msb_[3];
 

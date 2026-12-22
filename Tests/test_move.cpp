@@ -340,7 +340,7 @@ bool TestOpcodeWord_A2_(const unsigned char opcode[2], unsigned short value, uns
 
    test_engine.Get68k()->SetAddressRegister(2, 0x200);
    test_engine.Get68k()->SetDataSr(sr_in);
-   test_engine.RunOpcode(opcode, sizeof(opcode), 1);
+   test_engine.RunOpcode(opcode, 2, 1);
 
    bool result = (test_engine.Get68k()->GetDataSr() & 0xFF) == sr_out;
    unsigned short res = (ram[0x200] << 8) | (ram[0x201]);

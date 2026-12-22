@@ -2,7 +2,9 @@
 #include "Motherboard.h"
 
 
-Bitplanes::Bitplanes() : bitplane_fetch_(false), bitplane_fetch_count_(0)
+Bitplanes::Bitplanes() : bplcon0_(0), bplcon1_(0), bplcon2_(0), bpl1mod_(0), bpl2mod_(0), bplxpt_{},
+   in_windows_(false), motherboard_(nullptr), nb_bitplanes_(0), dmacon_(nullptr),
+   bitplane_fetch_(false), bitplane_fetch_count_(0)
 {
    Reset();
 }
@@ -176,6 +178,7 @@ void Bitplanes::SetCon0(unsigned short data)
 {
    bplcon0_ = data;   
    nb_bitplanes_ = ((bplcon0_ & 0x7000) >> 12);
+   if (nb_bitplanes_ > 6) nb_bitplanes_ = 6;      // BPU=7 is not a valid OCS value (bplxpt_[6])
    motherboard_->GetDenise()->nb_bitplanes_ = nb_bitplanes_;
 }
 
