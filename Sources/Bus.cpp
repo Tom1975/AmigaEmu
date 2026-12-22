@@ -543,7 +543,7 @@ void Bus::SetRGA(unsigned short addr, unsigned short data)
          agnus_->SetVpos(data);
          break;
       case 0x2E: // COPCON
-         agnus_->GetCopper()->SetCopCon(data_);
+         agnus_->GetCopper()->SetCopCon(data);
          break;
       case 0x32:  // SERPER
          paula_->SetSerPer(data);

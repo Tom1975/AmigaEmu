@@ -21,6 +21,7 @@ set(SRCS
 	test_bus.cpp
 	test_disk.cpp
 	test_div_int.cpp
+	test_copper.cpp
 	test_add.cpp
 	test_addressing_modes.cpp
 	test_cmp.cpp
@@ -42,9 +43,7 @@ target_link_libraries(Tests gtest gtest_main AmigaCore )
 
 add_test( NAME Tests COMMAND Tests)
 
-if(CMAKE_COMPILER_IS_GNUCC)
-	set ( CMAKE_CXX_FLAGS ${CMAKE_CXX_FLAGS} --std=c++1z )
-endif()
+target_compile_features(Tests PRIVATE cxx_std_17)
 
 set ( CMAKE_CXX_FLAGS_DEBUG ${CMAKE_CXX_FLAGS_DEBUG} )
 

@@ -13,7 +13,8 @@ public:
    {
       NONE,
       FETCH,
-      WAIT
+      WAIT,
+      HALTED      // Stopped after a write to a protected register (until COPJMP / vertical blank)
 
    };
 

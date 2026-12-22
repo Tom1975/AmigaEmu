@@ -40,14 +40,15 @@ public:
    }
 
    unsigned short GetVhpos() {
-      return ((horizontal_counter_ >> 1) & 0xFF) | ((line_counter_&0xFF)<<8);
+      // VHPOSR : V7..V0, H8..H1 (horizontal counter in color clocks)
+      return (horizontal_counter_ & 0xFF) | ((line_counter_&0xFF)<<8);
    };
    unsigned short GetVpos() {
       return ((line_counter_ >> 8) & 0x1) | ((lof_&0x1)<<15);
    };
 
    void SetVHpos(unsigned short data) {
-      horizontal_counter_ = (data&0xFF) << 1;
+      horizontal_counter_ = (data&0xFF);
       line_counter_ = data >> 8;
    }
    void SetVpos(unsigned short data) {

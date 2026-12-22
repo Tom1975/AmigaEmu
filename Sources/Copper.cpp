@@ -75,8 +75,17 @@ bool Copper::DmaTick()
       /*if (counter_ == 0xFFFFFFFF)
          VerticalRetraceBegin();*/
 
+      // The Copper only uses even cycles (odd ones are for refresh, disk, audio, sprites),
+      // and never the last cycle of a line ($E2, first refresh slot). This is what makes the
+      // PAL "WAIT $FFDF,$FFFE" trick work : the next WAIT is fetched on line 256.
+      const int hpos = motherboard_->GetAgnus()->GetHorizontalPos();
+      if ((hpos & 1) || hpos >= 0xE2)
+         return false;
+
       switch (current_state_)
       {
+      case HALTED:
+         return false;
       case NONE:
          // Fetch a new word
          current_state_ = FETCH;
@@ -132,16 +141,17 @@ void Copper::DmaDecode()
          // Skip if
          vp_ = instr_1 >> 8;
          ve_ = ((instr_2 >> 8) & 0x7F)|0x80;
-         hp_ = (instr_1 & 0xFE) << 2;
-         he_ = (instr_2 & 0xFE) << 2;
+         // Bits 7-1 are H8..H2 : the value is already in color clocks
+         hp_ = (instr_1 & 0xFE);
+         he_ = (instr_2 & 0xFE);
          bfd_ = instr_2 >> 15;
          // Compare current v/h counter 
          if (Compare())
          {
             // Skip next instruction ( 2 shorts)
             counter_ += 4;
-            current_state_ = NONE;
          }
+         current_state_ = NONE;
       }
 
       else
@@ -149,8 +159,9 @@ void Copper::DmaDecode()
          // Wait
          vp_ = instr_1 >> 8;
          ve_ = ((instr_2 >> 8) & 0x7F)|0x80;
-         hp_ = (instr_1 & 0xFE) << 2;
-         he_ = (instr_2 & 0xFE) << 2;
+         // Bits 7-1 are H8..H2 : the value is already in color clocks
+         hp_ = (instr_1 & 0xFE);
+         he_ = (instr_2 & 0xFE);
          bfd_ = instr_2 >> 15;
 
 #ifdef LOGGER_COPPER
@@ -178,22 +189,14 @@ void Copper::DmaDecode()
 
       // Any delay to add ?
       // todo
-      if (destination_address_ > 0x40)
+      // OCS protection : $00-$3E never, $40-$7E only with CDANG (COPCON bit 1).
+      // A refused write stops the Copper until the next COPJMP / vertical blank.
+      if (destination_address_ < 0x40 || (destination_address_ < 0x80 && (con_ & 0x2) == 0))
       {
-         // Danger mode ?
-         if (destination_address_ > 0x80 || (con_ & 0x2))
-         {
-            motherboard_->GetBus()->SetRGA(destination_address_, ram_data_);
-
-            if (ram_data_ != 0 || destination_address_ != 0)
-            {
-               if (ram_data_ == 0x302 && destination_address_ == 0x100)
-               {
-                  int dbg = 1;
-               }
-            }
-         }
+         current_state_ = HALTED;
+         return;
       }
+      motherboard_->GetBus()->SetRGA(destination_address_, ram_data_);
       current_state_ = NONE;
    }
 }
@@ -239,6 +242,7 @@ void Copper::SetJmp1(unsigned short data)
 {
    // Transfert COP1LC to counter
    counter_ = address_1_;
+   current_state_ = NONE;
 #ifdef LOGGER_COPPER
    Agnus* agnus = motherboard_->GetAgnus();
    motherboard_->GetLogger()->Log(ILogger::Severity::SEV_DEBUG, "* COPPER SetJmp1 %X; Agnus y= %i - x=%i; vp=%i; ve=%i; hp=%i; he=%i; bfd = %i",
@@ -251,6 +255,7 @@ void Copper::SetJmp2(unsigned short data)
 {
    // Transfert COP2LC to counter
    counter_ = address_2_;
+   current_state_ = NONE;
 #ifdef LOGGER_COPPER
    Agnus* agnus = motherboard_->GetAgnus();
    motherboard_->GetLogger()->Log(ILogger::Severity::SEV_DEBUG, "* COPPER SetJmp2 %X; Agnus y= %i - x=%i; vp=%i; ve=%i; hp=%i; he=%i; bfd = %i",
