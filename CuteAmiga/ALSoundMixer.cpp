@@ -121,8 +121,16 @@ IWaveHDR* ALSoundMixer::GetFreeBuffer()
 {
    IWaveHDR* next_buffer = nullptr;
 
-   ALint nb_processed_buffers;
+   // No audio device (e.g. headless / WSL without audio backend) : nothing to play on
+   if (context_ == nullptr)
+      return nullptr;
+
+   ALint nb_processed_buffers = 0;
    alGetSourcei(source_, AL_BUFFERS_PROCESSED, &nb_processed_buffers);
+   if (nb_processed_buffers < 0 || alGetError() != AL_NO_ERROR)
+      nb_processed_buffers = 0;
+   if (nb_processed_buffers > (ALint)NB_BUFFERS_)
+      nb_processed_buffers = NB_BUFFERS_;
    ALuint buffer_to_remove[NB_BUFFERS_] ;
 
    alSourceUnqueueBuffers(source_, nb_processed_buffers, buffer_to_remove);

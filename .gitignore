@@ -23,3 +23,5 @@ _ReSharper*/
 /Notes/BattleSquadron.txt
 /Notes/shrot1.adf
 /Notes/shrot2.adf
+build/
+build-*/

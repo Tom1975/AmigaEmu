@@ -1,5 +1,7 @@
 #pragma once
 
+class Motherboard;
+
 #include "Copper.h"
 #include "Blitter.h"
 

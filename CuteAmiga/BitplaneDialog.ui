@@ -135,7 +135,7 @@
   <customwidget>
    <class>Display</class>
    <extends>QWidget</extends>
-   <header location="global">display.h</header>
+   <header location="global">Display.h</header>
    <slots>
     <signal>signal1()</signal>
     <slot>Update()</slot>

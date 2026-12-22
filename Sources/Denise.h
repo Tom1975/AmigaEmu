@@ -1,4 +1,5 @@
 #pragma once
+#include <cstddef>
 #include "Bitplanes.h"
 #include "DisplayFrame.h"
 

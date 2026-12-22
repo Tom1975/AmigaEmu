@@ -1,10 +1,12 @@
-#include "mainwindow.h"
+#include "MainWindow.h"
 #include "ui_mainwindow.h"
 
 #include <QDir>
 #include <QSettings>
 #include <QFile>
 #include <QFileDialog>
+#include <QApplication>
+#include <cstdio>
 
 MainWindow::MainWindow(QWidget *parent) :
    QMainWindow(parent),
@@ -80,15 +82,55 @@ MainWindow::~MainWindow()
 // initialisation
 /////////////////////////////////////////////////////////////////////////////
 
-void MainWindow::InitEmulation()
-{   // Load configuration
+bool MainWindow::InitEmulation(const LaunchOptions& options)
+{
+   options_ = options;
+
+   // Load configuration
    LoadConfig();
 
-   // Link various windows to emulator parts
+   // Disk given on the command line
+   if (!options_.df0_path.isEmpty())
+   {
+      Disk* disk = new Disk(options_.df0_path.toStdString());
+      if (disk->IsValid())
+      {
+         emu_handler_->GetMotherboard()->GetDiskController()->GetDiskDrive(0)->InsertDisk(disk);
+         df0_path_ = options_.df0_path;
+      }
+      else
+      {
+         fprintf(stderr, "Cannot load disk image : %s\n", options_.df0_path.toStdString().c_str());
+         delete disk;
+      }
+   }
+
+   if (options_.frames > 0)
+   {
+      ui->display_->SetFrameLimit(options_.frames);
+      connect(ui->display_, &Display::FrameLimitReached, this, &MainWindow::OnFrameLimitReached, Qt::QueuedConnection);
+   }
 
    // Start the emulator thread
-   std::string path = QDir::currentPath().toStdString();
-   emu_handler_->Start();
+   if (!emu_handler_->Start(options_.rom_path.toStdString(), options_.run || options_.hide))
+   {
+      fprintf(stderr, "Cannot start emulation : check ROM file '%s'\n", options_.rom_path.toStdString().c_str());
+      return false;
+   }
+   return true;
+}
+
+void MainWindow::OnFrameLimitReached()
+{
+   if (!options_.screenshot_path.isEmpty())
+   {
+      if (!ui->display_->GetLastFrame().save(options_.screenshot_path))
+      {
+         fprintf(stderr, "Cannot save screenshot : %s\n", options_.screenshot_path.toStdString().c_str());
+      }
+   }
+   printf("Frame limit reached (%u frames)\n", options_.frames);
+   QApplication::quit();
 }
 
 /////////////////////////////////////////////////////////////////////////////

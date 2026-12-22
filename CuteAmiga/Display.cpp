@@ -81,10 +81,27 @@ void Display::ForceRefresh()
    QWidget::repaint();
 }
 
+QImage Display::GetLastFrame()
+{
+   std::lock_guard<std::mutex> lock(last_frame_mutex_);
+   return last_frame_;
+}
+
 void Display::VSync()
 {
    emit Update();
    AFrameIsReady();
+
+   const unsigned int frame = ++frame_count_;
+   if (frame_limit_ != 0 && frame == frame_limit_)
+   {
+      {
+         // Called from the emulation thread : the frame is complete here
+         std::lock_guard<std::mutex> lock(last_frame_mutex_);
+         last_frame_ = image_.copy();
+      }
+      emit FrameLimitReached();
+   }
 
    index_current_line_ = 0;
    current_line_ = GetFrameBuffer(index_current_line_++);

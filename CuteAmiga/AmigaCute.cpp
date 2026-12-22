@@ -7,13 +7,27 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QCommandLineOption>
+#include <cstring>
+#include <cstdio>
 
-#include "mainwindow.h"
+#include "MainWindow.h"
 
 int main(int argc, char *argv[])
 {
    Q_INIT_RESOURCE(resources);
 
+   // --hide must be known before QApplication is created : the "offscreen" platform
+   // plugin opens no window and needs no display server at all.
+   bool hide = false;
+   for (int i = 1; i < argc; i++)
+   {
+      if (strcmp(argv[i], "--hide") == 0 || strcmp(argv[i], "-hide") == 0)
+         hide = true;
+   }
+   if (hide && qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
+   {
+      qputenv("QT_QPA_PLATFORM", "offscreen");
+   }
 
    QApplication app(argc, argv);
    QCoreApplication::setOrganizationName("Amiga");
@@ -25,19 +39,51 @@ int main(int argc, char *argv[])
    parser.addVersionOption();
 
    
-   QCommandLineOption df0("df0", "Disk image to insert in df0", "directory");
+   QCommandLineOption df0("df0", "Disk image to insert in df0.", "file");
+   QCommandLineOption rom("rom", "Kickstart ROM image (default : 'Kickstart 1.2.rom').", "file", "Kickstart 1.2.rom");
+   QCommandLineOption hide_option("hide", "Do not display any window (implies --run).");
+   QCommandLineOption run("run", "Start emulation at once, without waiting for the debugger.");
+   QCommandLineOption frames("frames", "Quit after <n> emulated frames.", "n");
+   QCommandLineOption screenshot("screenshot", "Save the last frame (see --frames) to <file> (png).", "file");
    parser.addOption(df0);
+   parser.addOption(rom);
+   parser.addOption(hide_option);
+   parser.addOption(run);
+   parser.addOption(frames);
+   parser.addOption(screenshot);
    parser.process(app);
 
-   QString filepath_df0;
-   if (parser.isSet(df0))
+   LaunchOptions options;
+   options.hide = parser.isSet(hide_option);
+   options.run = parser.isSet(run);
+   options.rom_path = parser.value(rom);
+   options.df0_path = parser.value(df0);
+   options.screenshot_path = parser.value(screenshot);
+   if (parser.isSet(frames))
    {
-      filepath_df0 = parser.value(df0);
+      bool ok = false;
+      options.frames = parser.value(frames).toUInt(&ok);
+      if (!ok)
+      {
+         fprintf(stderr, "Invalid --frames value\n");
+         return 1;
+      }
+   }
+   if (!options.screenshot_path.isEmpty() && options.frames == 0)
+   {
+      fprintf(stderr, "--screenshot needs --frames\n");
+      return 1;
    }
 
    MainWindow mainWin;
-   mainWin.show();
-   mainWin.InitEmulation();
+   if (!options.hide)
+   {
+      mainWin.show();
+   }
+   if (!mainWin.InitEmulation(options))
+   {
+      return 1;
+   }
 
    // Init what can be initialised
 

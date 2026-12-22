@@ -1,6 +1,7 @@
 #include "Motherboard.h"
 #include <cstdio>
 #include <string>
+#include <cstring>
 
 #define LOG(x) if (logger_)logger_->Log(ILogger::Severity::SEV_DEBUG, x);
 
@@ -58,7 +59,7 @@ Motherboard::Motherboard() : m68k_(), debug_count_(0), count_E_(0), cia_a_(this,
 Motherboard::~Motherboard()
 = default;
 
-bool Motherboard::Init(DisplayFrame* frame, HardwareIO* hardware, ILogger* logger, ISound* sound_player)
+bool Motherboard::Init(DisplayFrame* frame, HardwareIO* hardware, ILogger* logger, ISound* sound_player, const char* rom_path)
 {
    sound_player_ = sound_player;
 
@@ -74,14 +75,27 @@ bool Motherboard::Init(DisplayFrame* frame, HardwareIO* hardware, ILogger* logge
    hardware_ = hardware;
    monitor_.InitScreen(frame);
    // Load ROM
-   FILE *f = fopen("Kickstart 1.2.rom", "rb");
+   FILE *f = fopen(rom_path, "rb");
    if (f)
    {
-      fread(rom_, 512 * 1024, 1, f);
+      // 256 KB ROMs (Kickstart 1.x) are mirrored to fill the 512 KB area
+      const size_t read = fread(rom_, 1, 512 * 1024, f);
       fclose(f);
-      //bus_.SetRom(rom_);
+      if (read == 256 * 1024)
+      {
+         memcpy(&rom_[256 * 1024], rom_, 256 * 1024);
+      }
+      else if (read != 512 * 1024)
+      {
+         if (logger_) logger_->Log(ILogger::Severity::SEV_ERROR, "Invalid ROM size : %s", rom_path);
+         return false;
+      }
    }
-   else return false;
+   else
+   {
+      if (logger_) logger_->Log(ILogger::Severity::SEV_ERROR, "Cannot open ROM : %s", rom_path);
+      return false;
+   }
 
 #if 0
    // Disassemble the whole

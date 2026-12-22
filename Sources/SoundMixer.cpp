@@ -5,6 +5,8 @@
 #include "SoundMixer.h"
 
 #include "stdio.h"
+#include <cstring>
+#include <cmath>
 
 #include <regex>
 #include <filesystem>
@@ -339,7 +341,8 @@ void SoundMixer::AddSound(double  volume_left, double  volume_right)
 
 void SoundMixer::AddSample(char left, char right)
 {
-   if (!record_)
+   // Debug recording needs a sound device (sample rate / depth come from it)
+   if (!record_ && sound_ != nullptr)
    {
       BeginRecordImp();
    }
@@ -618,7 +621,7 @@ void SoundMixer::BeginRecordImp()
       if (GetNewSoundFile(path_file, MAX_PATH))
       {
          // Open a new file
-         fopen_s(&rec_file_, path_file, "wb");
+         rec_file_ = fopen(path_file, "wb");
 
          if (rec_file_ != NULL)
          {

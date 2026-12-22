@@ -1,7 +1,7 @@
 #pragma once 
 
 #include <QMainWindow>
-#include <QLabel.h>
+#include <QLabel>
 #include "DebugDialog.h"
 #include "MemoryDialog.h"
 #include "CopperDialog.h"
@@ -15,6 +15,17 @@ namespace Ui {
 class MainWindow;
 }
 
+// Command line options
+struct LaunchOptions
+{
+   bool hide = false;              // No window : run unattended
+   bool run = false;               // Start emulation at once (forced with hide)
+   QString rom_path = "Kickstart 1.2.rom";
+   QString df0_path;               // Disk to insert in df0
+   unsigned int frames = 0;        // Quit after this number of frames (0 : never)
+   QString screenshot_path;        // Save the last frame here when quitting on frame limit
+};
+
 class MainWindow : public QMainWindow, public IDragNDropTarget
 {
     Q_OBJECT
@@ -25,7 +36,7 @@ public:
 
     virtual void OpenFiles(const QStringList& pathList);
     virtual void closeEvent(QCloseEvent *event);
-    void InitEmulation();
+    bool InitEmulation(const LaunchOptions& options = LaunchOptions());
     void Break();
     void Memory();
     void Copper();
@@ -39,6 +50,7 @@ public:
 
 public slots:
    void Update();
+   void OnFrameLimitReached();
 
 protected:
    // Menu action
@@ -57,6 +69,7 @@ private:
 
     // Configuration
     QString df0_path_;
+    LaunchOptions options_;
 
     // Ressources
     QPixmap* led_on_;

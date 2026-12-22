@@ -2,6 +2,9 @@
 
 #include <qwidget.h>
 #include <qevent.h>
+#include <QImage>
+#include <atomic>
+#include <mutex>
 #include "Monitor.h"
 #include "IDragNDropTarget.h"
 #include "HardwareInterface.h"
@@ -30,6 +33,12 @@ public:
     virtual void AFrameIsReady();
     void Init();
 
+    // Frame counting (for unattended runs)
+    unsigned int GetFrameCount() const { return frame_count_; }
+    // When the given frame is complete, it is copied and FrameLimitReached is emitted. 0 : disabled
+    void SetFrameLimit(unsigned int frame_limit) { frame_limit_ = frame_limit; }
+    QImage GetLastFrame();
+
     // Display
     virtual void resizeEvent(QResizeEvent* event);
 
@@ -52,6 +61,7 @@ public slots:
 
 signals:
    void Update();
+   void FrameLimitReached();
    
 
 private:
@@ -67,4 +77,9 @@ private:
    unsigned int * current_line_;
    unsigned int * next_line_;
    unsigned int pixel_current_index_;
+
+   std::atomic<unsigned int> frame_count_{ 0 };
+   std::atomic<unsigned int> frame_limit_{ 0 };
+   std::mutex last_frame_mutex_;
+   QImage last_frame_;
 };

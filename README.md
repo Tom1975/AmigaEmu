@@ -34,9 +34,40 @@ What's missing
 Use CMake to make it build.
 I use Visual Studio 2022 & 2017. Need Qt (in version 5.11 at least, I suppose). 
 
+## Linux (tested on Ubuntu 24.04 / WSL2)
+
+```
+sudo apt install build-essential cmake qtbase5-dev
+git submodule update --init googletest openal-soft
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+cmake --build build -j8
+./build/Tests/Tests
+```
+
+OpenAL is built from the submodule. Without `libpulse-dev` / `libasound2-dev`
+installed it only gets the OSS/WaveFile/Null backends (no audible sound).
+
 # How to run
 
 Launch it. Open "Debug" menu, start "run" on the debug window.
+
+Command line options :
+
+| Option | Meaning |
+|---|---|
+| `--rom <file>` | Kickstart image (default : `Kickstart 1.2.rom` in the current directory) |
+| `--df0 <file>` | ADF to insert in df0 |
+| `--run` | Start emulation at once, without the debugger |
+| `--hide` | No window at all (Qt `offscreen` platform, no display server needed). Implies `--run` |
+| `--frames <n>` | Quit after `n` emulated frames |
+| `--screenshot <file.png>` | Save frame `n` (needs `--frames`) |
+
+Example (unattended run, 6 s of emulated time) :
+
+```
+CuteAmiga --hide --rom kick12.rom --df0 disk.adf --frames 300 --screenshot out.png
+```
+
 Drag'n'drop files.
 Beware, lots of stuff is not working (like the reset). It's actually better to stop and restart the emulator at the moment.
 

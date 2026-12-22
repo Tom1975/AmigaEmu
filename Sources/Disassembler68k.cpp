@@ -1,5 +1,6 @@
 #include "Disassembler68k.h"
 #include <sstream>
+#include <cstdio>
 
 Disassembler68k::Disassembler68k()
 {
@@ -177,7 +178,8 @@ unsigned int Disassembler68k::GetAbsoluteLong(Motherboard* motherboard, unsigned
 {
    char str[16];
    unsigned int disp = motherboard->Read32(pc);
-   abs_short = itoa(disp, str, 16);
+   snprintf(str, sizeof(str), "%x", (unsigned int)disp);
+   abs_short = str;
    return 4;
 }
 
@@ -185,7 +187,8 @@ unsigned int Disassembler68k::GetAbsoluteShort(Motherboard* motherboard, unsigne
 {
    char str[8];
    unsigned short disp = motherboard->Read16(pc);
-   abs_short = itoa(disp, str, 16);
+   snprintf(str, sizeof(str), "%x", (unsigned int)disp);
+   abs_short = str;
    return 2;
 }
 unsigned int Disassembler68k::GetDisplacement(Motherboard* motherboard, unsigned int pc, std::string& displacement)

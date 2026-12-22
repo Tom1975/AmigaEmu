@@ -1,4 +1,5 @@
 #include "Breakpoint.h"
+#include <cstring>
 #include "Motherboard.h"
 #include <ios>
 #include <sstream>

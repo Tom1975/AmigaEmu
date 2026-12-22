@@ -71,10 +71,10 @@ AddressingMode* AddressingModeFactory::InitAlu(unsigned char m, unsigned char xn
          return &immediate_;
       default:
          // Invalid ?
-         return false;
+         return nullptr;
       }
    }
-   return false;
+   return nullptr;
 }
 
 AddressingMode* AddressingModeFactory::InitNewAlu(unsigned char m, unsigned char xn, unsigned int size)
@@ -133,8 +133,8 @@ AddressingMode* AddressingModeFactory::InitNewAlu(unsigned char m, unsigned char
          return &immediate_;
       default:
          // Invalid ?
-         return false;
+         return nullptr;
       }
    }
-   return false;
+   return nullptr;
 }

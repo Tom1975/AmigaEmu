@@ -1,3 +1,4 @@
+#include <cstddef>
 #include "RegisterList.h"
 
 RegisterList::RegisterList (unsigned int* address_registers, unsigned int* data_registers, unsigned int * pc, AddressingModeFactory* factory, unsigned int* usp, unsigned int *ssp, unsigned short *sr) :

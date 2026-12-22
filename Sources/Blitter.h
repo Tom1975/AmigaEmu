@@ -1,4 +1,6 @@
 #pragma once
+
+class Motherboard;
 #include "DMAControl.h"
 
 class Blitter

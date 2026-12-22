@@ -22,7 +22,7 @@ public :
    virtual ~Motherboard();
 
    // Init and settings
-   bool Init(DisplayFrame* frame, HardwareIO* hardware, ILogger* logger, ISound* sound_player);
+   bool Init(DisplayFrame* frame, HardwareIO* hardware, ILogger* logger, ISound* sound_player, const char* rom_path = "Kickstart 1.2.rom");
 
    // Access 
    M68k* GetCpu() { return &m68k_; }

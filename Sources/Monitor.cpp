@@ -1,5 +1,6 @@
 #include "Monitor.h"
 #include <cstdlib>
+#include <cmath>
 #include <cstring>
 
 #define NBPIXELADDED 4

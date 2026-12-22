@@ -78,7 +78,9 @@ if(WIN32)
   set(CMAKE_WIN32_EXECUTABLE ON)
 endif()
 
-add_definitions(-DWIN32 )
+if(WIN32)
+  add_definitions(-DWIN32 )
+endif()
 set(CompilerFlags
         CMAKE_CXX_FLAGS
         CMAKE_CXX_FLAGS_DEBUG
@@ -89,9 +91,11 @@ set(CompilerFlags
         CMAKE_C_FLAGS_RELEASE
         )
 
+if(MSVC)
 set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /DSFML_STATIC ")
 set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_RELWITHDEBINFO} /DSFML_STATIC ")
 set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} /DSFML_STATIC ")
+endif()
 
 qt5_add_resources(QRCS resources.qrc)
 

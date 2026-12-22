@@ -22,24 +22,34 @@ void AmigaEmulation::AddUpdateListener(IUpdate* listener)
    listeners_.push_back(listener);
 }
 
-void AmigaEmulation::Start()
+bool AmigaEmulation::Start(const std::string& rom_path, bool start_running)
 {
    current_function_ = &AmigaEmulation::RunRun;
 
-   if (motherboard_->Init(frame_, &hardware_io_, this, &sound_mixer_))
+   if (motherboard_->Init(frame_, &hardware_io_, this, &sound_mixer_, rom_path.c_str()))
    {
+      if (start_running)
+      {
+         Run();
+      }
       // Create thread with emulation handling
       emulation_thread_ = std::thread(Begin, this);
+      return true;
    }
-   else
-   {
-      // ERROR !
-   }
+   return false;
+}
+
+void AmigaEmulation::PushAction(std::function<void()> action)
+{
+   std::lock_guard<std::mutex> lock(action_mutex_);
+   action_list_.push_back(std::move(action));
 }
 
 void AmigaEmulation::EndEmulation()
 {
-   action_list_.push_back(std::bind(&AmigaEmulation::Stop, this));
+   if (!emulation_thread_.joinable())
+      return;
+   PushAction(std::bind(&AmigaEmulation::Stop, this));
 
    emulation_thread_.join();
 }
@@ -115,10 +125,14 @@ void AmigaEmulation::MainLoop()
    while (run_)
    {
       // Any command to run ?
-      while (!action_list_.empty())
+      std::deque<std::function<void()>> actions;
       {
-         action_list_.front()();
-         action_list_.pop_front();
+         std::lock_guard<std::mutex> lock(action_mutex_);
+         actions.swap(action_list_);
+      }
+      for (auto& action : actions)
+      {
+         action();
       }
 
       // 
@@ -195,17 +209,17 @@ void AmigaEmulation::Reset()
 
 void AmigaEmulation::Break()
 {
-   action_list_.push_back(std::bind(&AmigaEmulation::ActionBreak, this));
+   PushAction(std::bind(&AmigaEmulation::ActionBreak, this));
 }
 
 void AmigaEmulation::Step()
 {
-   action_list_.push_back(std::bind(&AmigaEmulation::ActionStep, this));
+   PushAction(std::bind(&AmigaEmulation::ActionStep, this));
 }
 
 void AmigaEmulation::Run()
 {
-   action_list_.push_back(std::bind(&AmigaEmulation::ActionRun, this));
+   PushAction(std::bind(&AmigaEmulation::ActionRun, this));
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -254,7 +268,7 @@ void AmigaEmulation::Log(Severity severity, const char* msg...)
    va_list args;
 
    va_start(args, msg);
-   vsprintf_s(buffer, sizeof(buffer), msg, args);
+   vsnprintf(buffer, sizeof(buffer), msg, args);
 
    qDebug() << buffer;
 

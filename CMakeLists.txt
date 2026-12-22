@@ -18,6 +18,10 @@ set (CMAKE_INSTALL_PREFIX ${AmigaCore_BINARY_DIR}/Install)
 set (SKIP_INSTALL_ALL ON)
 
 add_subdirectory(Sources)
+if(NOT MSVC)
+  # Old googletest snapshot builds with -Werror : newer GCC emits new warnings
+  add_compile_options(-Wno-error=maybe-uninitialized)
+endif()
 add_subdirectory(googletest)
 add_subdirectory(Tests)
 add_subdirectory(openal-soft)

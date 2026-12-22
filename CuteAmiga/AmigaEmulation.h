@@ -3,7 +3,9 @@
 #include <thread>
 #include <queue>
 #include <functional>
-#include "QObject.h"
+#include <mutex>
+#include <string>
+#include <QObject>
 
 #include "ALSoundMixer.h"
 #include "Motherboard.h"
@@ -26,7 +28,8 @@ public:
    void AddUpdateListener(IUpdate*);
 
    // Start / Stop / Steps
-   void Start();
+   // rom_path : Kickstart image. start_running : run at once instead of waiting for the debugger
+   bool Start(const std::string& rom_path = "Kickstart 1.2.rom", bool start_running = false);
    void EndEmulation();
 
    // Access
@@ -83,7 +86,9 @@ protected:
    std::thread emulation_thread_;
    bool run_;
 
-   // Action queue
+   // Action queue (filled by the GUI thread, consumed by the emulation thread)
+   void PushAction(std::function<void()> action);
+   std::mutex action_mutex_;
    std::deque<std::function<void()>> action_list_;
 
    // Action functions

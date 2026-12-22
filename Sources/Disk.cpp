@@ -78,7 +78,8 @@ bool Disk::LoadFile(std::string filepath)
    bool LoadOk = false;
    // todo : add various format support
    FILE *f;
-   if (fopen_s(&f, filepath.c_str(), "rb") == 0)
+   f = fopen(filepath.c_str(), "rb");
+   if (f != nullptr)
    {
       fseek(f, 0, SEEK_END);
       const size_t size = ftell(f);
