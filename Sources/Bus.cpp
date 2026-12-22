@@ -83,14 +83,15 @@ unsigned int Bus::Write(unsigned int address, unsigned short data)
    current_operation_ = WRITE;
    data_ = data;
    // There should be no current read here.
-   if ((address_ & 0xE3F000) == 0xC3F000
-      || (address_ < 0x200000))
+   if (IsCustom(address_)
+      || (address_ < 0x200000)
+      || SlowRamPtr(address_) != nullptr)
    {
-      // IO registers , Chip RAM
+      // IO registers, Chip RAM, Slow RAM : through Agnus
       agnus_bus_required_ = true;
       wait_dma_to_complete_ = true;
 
-      if ((address_ & 0xE3F000) == 0xC3F000)
+      if (IsCustom(address_))
       {
          unsigned short* addr = (unsigned short*)(&register_trace_[address_ & 0x1FF]);
          *addr = data_;
@@ -118,10 +119,11 @@ unsigned int Bus::Read(unsigned int address)
 
    // There should be no current read here.
    // TODO CHECK : memory access should be checked here (or anywhere else)
-   if ( (address_ & 0xE3F000) == 0xC3F000
-      || ((address_ < 0x200000) && !memory_overlay_) )
+   if ( IsCustom(address_)
+      || ((address_ < 0x200000) && !memory_overlay_)
+      || SlowRamPtr(address_) != nullptr)
    {
-      // IO registers , Chip RAM
+      // IO registers, Chip RAM, Slow RAM : through Agnus
       agnus_bus_required_ = true;
       wait_dma_to_complete_ = true;         
    }
@@ -414,7 +416,7 @@ void Bus::DmaOperationMemory::DoDma ()
    if (current_operation_ == READ)
    {
       // IO
-      if ((address_ & 0xE3F000) == 0xC3F000)
+      if (bus_->IsCustom(address_))
       {
          unsigned short word_of_data = 0;
          switch (address_ & 0x1FF)
@@ -475,9 +477,9 @@ void Bus::DmaOperationMemory::DoDma ()
       else
       {
          // Set data on the bus (if from memory)
-         unsigned char* real_address = 0;
+         unsigned char* real_address = bus_->SlowRamPtr(address_);
          // Chip ram
-         if (address_ < 0x200000)
+         if (real_address == nullptr && address_ < 0x200000)
          {
             real_address = &ram_[address_ & 0x7FFFF];
          }
@@ -495,7 +497,14 @@ void Bus::DmaOperationMemory::DoDma ()
    }
    else
    {
-      if (address_ < 0x200000
+      if (unsigned char* slow = bus_->SlowRamPtr(address_))
+      {
+         if (uds_ == ACTIVE)
+            slow[0] = data_ >> 8;
+         if (lds_ == ACTIVE)
+            slow[1] = data_ & 0xFF;
+      }
+      else if (address_ < 0x200000
          || (address_ & 0xF00000) == 0xF00000) // CHECK THIS !
       {
          if (address_ >= 0x8000 && address_ <= 0x9000)
@@ -528,7 +537,7 @@ void Bus::DmaOperationMemory::DoDma ()
 
          }
          // Custom chips
-         if ((address_ & 0xE3F000) == 0xC3F000)
+         if (bus_->IsCustom(address_))
          {
             bus_->SetRGA(address_ & 0x1FE, data_);
          }
@@ -1020,6 +1029,10 @@ unsigned char Bus::Read8(unsigned int address)
    {
       real_address = &rom_[address & 0x3FFFF];
    }
+   else if (SlowRamPtr(address) != nullptr)
+   {
+      real_address = SlowRamPtr(address);
+   }
    else
    {
       // Chip ram
@@ -1049,6 +1062,10 @@ void Bus::Write16(unsigned int address, unsigned short data)
    {
       real_address = &rom_[address & 0x3FFFF];
    }
+   else if (SlowRamPtr(address) != nullptr)
+   {
+      real_address = SlowRamPtr(address);
+   }
    else
    {
       // Chip ram
@@ -1069,6 +1086,10 @@ unsigned short Bus::Read16(unsigned int address)
       || (memory_overlay_ && address < 0x80000))
    {
       real_address = &rom_[address & 0x3FFFF];
+   }
+   else if (SlowRamPtr(address) != nullptr)
+   {
+      real_address = SlowRamPtr(address);
    }
    else
    {
@@ -1091,6 +1112,10 @@ unsigned int Bus::Read32(unsigned int address)
       || (memory_overlay_ && address < 0x80000))
    {
       real_address = &rom_[address & 0x3FFFF];
+   }
+   else if (SlowRamPtr(address) != nullptr)
+   {
+      real_address = SlowRamPtr(address);
    }
    else
    {

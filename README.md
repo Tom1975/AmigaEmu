@@ -61,6 +61,7 @@ Command line options :
 | `--hide` | No window at all (Qt `offscreen` platform, no display server needed). Implies `--run` |
 | `--frames <n>` | Quit after `n` emulated frames |
 | `--screenshot <file.png>` | Save frame `n` (needs `--frames`) |
+| `--slow-ram <kb>` | Slow RAM at `$C00000` : 0, 256 or 512 KB (default 512, an A500 with the A501 trapdoor expansion). Many demos and games expect it |
 
 Example (unattended run, 6 s of emulated time) :
 

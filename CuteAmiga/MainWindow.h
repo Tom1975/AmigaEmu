@@ -24,6 +24,7 @@ struct LaunchOptions
    QString df0_path;               // Disk to insert in df0
    unsigned int frames = 0;        // Quit after this number of frames (0 : never)
    QString screenshot_path;        // Save the last frame here when quitting on frame limit
+   unsigned int slow_ram_kb = 512; // Slow RAM at $C00000 (A501 trapdoor expansion), 0 to 512 KB
 };
 
 class MainWindow : public QMainWindow, public IDragNDropTarget

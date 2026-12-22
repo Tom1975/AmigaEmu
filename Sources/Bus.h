@@ -118,6 +118,23 @@ public:
    virtual unsigned char Read8(unsigned int address);
    unsigned char* GetRam() { return ram_; }
 
+   // Slow RAM ("trapdoor" A501 expansion) at $C00000, on the chip bus. 0 = none.
+   static const unsigned int SLOW_RAM_BASE = 0xC00000;
+   static const unsigned int SLOW_RAM_MAX = 512 * 1024;
+   void SetSlowRamSize(unsigned int size) { slow_ram_size_ = size > SLOW_RAM_MAX ? SLOW_RAM_MAX : size; }
+   unsigned int GetSlowRamSize() const { return slow_ram_size_; }
+   unsigned char* GetSlowRam() { return slow_ram_; }
+   // Pointer to slow RAM for this address, or nullptr if not in slow RAM
+   unsigned char* SlowRamPtr(unsigned int address)
+   {
+      address &= 0xFFFFFF;
+      if (address >= SLOW_RAM_BASE && address < SLOW_RAM_BASE + slow_ram_size_)
+         return &slow_ram_[address - SLOW_RAM_BASE];
+      return nullptr;
+   }
+   // Custom chip registers ($DFF000, mirrored) - slow RAM has priority on its range
+   bool IsCustom(unsigned int address) { return (address & 0xE3F000) == 0xC3F000 && SlowRamPtr(address) == nullptr; }
+
    // Bus active : 1 = Low, 2 = High, 3 = both
    void SetBusActive(unsigned char active);
 
@@ -225,6 +242,8 @@ protected:
    unsigned char * rom_;
    // RAM 
    unsigned char ram_[512 * 1024];
+   unsigned char slow_ram_[512 * 1024] = {};
+   unsigned int slow_ram_size_ = 0;
 
    // todo : for test, but should be replaced by hardware for RAM/ROM selection
    bool memory_overlay_;

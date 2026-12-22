@@ -111,6 +111,9 @@ bool MainWindow::InitEmulation(const LaunchOptions& options)
       connect(ui->display_, &Display::FrameLimitReached, this, &MainWindow::OnFrameLimitReached, Qt::QueuedConnection);
    }
 
+   // Memory configuration : must be set before the Kickstart sizes the memory
+   emu_handler_->GetMotherboard()->GetBus()->SetSlowRamSize(options_.slow_ram_kb * 1024);
+
    // Start the emulator thread
    if (!emu_handler_->Start(options_.rom_path.toStdString(), options_.run || options_.hide))
    {

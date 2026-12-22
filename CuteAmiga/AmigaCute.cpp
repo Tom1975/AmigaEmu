@@ -45,12 +45,14 @@ int main(int argc, char *argv[])
    QCommandLineOption run("run", "Start emulation at once, without waiting for the debugger.");
    QCommandLineOption frames("frames", "Quit after <n> emulated frames.", "n");
    QCommandLineOption screenshot("screenshot", "Save the last frame (see --frames) to <file> (png).", "file");
+   QCommandLineOption slow_ram("slow-ram", "Slow RAM at $C00000 in KB : 0, 256 or 512 (default 512, like an A500 with the A501 expansion).", "kb", "512");
    parser.addOption(df0);
    parser.addOption(rom);
    parser.addOption(hide_option);
    parser.addOption(run);
    parser.addOption(frames);
    parser.addOption(screenshot);
+   parser.addOption(slow_ram);
    parser.process(app);
 
    LaunchOptions options;
@@ -66,6 +68,15 @@ int main(int argc, char *argv[])
       if (!ok)
       {
          fprintf(stderr, "Invalid --frames value\n");
+         return 1;
+      }
+   }
+   {
+      bool ok = false;
+      options.slow_ram_kb = parser.value(slow_ram).toUInt(&ok);
+      if (!ok || (options.slow_ram_kb != 0 && options.slow_ram_kb != 256 && options.slow_ram_kb != 512))
+      {
+         fprintf(stderr, "Invalid --slow-ram value (0, 256 or 512)\n");
          return 1;
       }
    }
