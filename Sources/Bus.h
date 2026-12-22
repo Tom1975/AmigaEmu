@@ -199,6 +199,8 @@ protected:
    
 
    bool agnus_bus_required_;
+   // Consecutive slots the CPU waited for while the blitter used the bus (BLTPRI off : 1 slot in 4 for the CPU)
+   unsigned int cpu_blitter_wait_;
    
 
    unsigned int tick_count_;

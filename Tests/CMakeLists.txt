@@ -22,6 +22,7 @@ set(SRCS
 	test_disk.cpp
 	test_div_int.cpp
 	test_copper.cpp
+	test_blitter.cpp
 	test_add.cpp
 	test_addressing_modes.cpp
 	test_cmp.cpp

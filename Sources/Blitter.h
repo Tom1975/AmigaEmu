@@ -3,6 +3,17 @@
 class Motherboard;
 #include "DMAControl.h"
 
+///////////////////////////////////////////////////////////////////////////////
+// OCS Blitter
+//
+// Data path from the Hardware Reference Manual (chapter 6) and Minimig agnus_blitter.v :
+// - area mode : A/B barrel shifters (ascending / descending), first/last word masks on A,
+//   minterms, inclusive/exclusive fill with carry, zero flag (BZERO)
+// - line mode : octants, error accumulator in BLTAPT, texture (BSH), ONEDOT
+//
+// Each call to DmaTick() is one blitter cycle on a free even slot : it returns true when the
+// cycle used the bus (fetch or write), false for an idle cycle (the CPU can use the slot).
+///////////////////////////////////////////////////////////////////////////////
 class Blitter
 {
 public:
@@ -24,12 +35,12 @@ public:
    //////////////////////////////////////////////
    // Actions
    bool DmaTick();
+   bool IsBusy() const { return state_ != BLT_IDLE || start_pending_; }
 
    //////////////////////////////////////////////
    // Blitter Register access
-   void SetBltCon0(unsigned short data) { bltcon0_ = data; sign = (bltcon0_ & 0x40)?true:false;}
-   void SetBltCon1(unsigned short data) { bltcon1_ = data; }
-
+   void SetBltCon0(unsigned short data) { bltcon0_ = data; }
+   void SetBltCon1(unsigned short data) { bltcon1_ = data; sign_ = (data & 0x40) != 0; }
    void SetBltDat(unsigned char zone, unsigned short data);
    void SetBltPt(unsigned char zone, unsigned short data);
    void SetBltMod (unsigned char zone, unsigned short data);
@@ -37,98 +48,74 @@ public:
    void SetBltSize(unsigned short data);
    void SetDmaCon(DMAControl* dmacon);
 
+   // Register values (tests, debugger)
+   unsigned int GetPointer(int channel) const { return address_[channel]; }
+   unsigned short GetBltCon0() const { return bltcon0_; }
+   unsigned short GetBltCon1() const { return bltcon1_; }
+
+   // Pure data path functions
+   static unsigned short Shift(bool desc, unsigned int shift, unsigned short old_data, unsigned short new_data);
+   static unsigned short MinTerm(unsigned char lf, unsigned short a, unsigned short b, unsigned short c);
+   static unsigned short Fill(bool inclusive, bool& carry, unsigned short data);
 
 private:
-   void UpdateSize();
-   void ComputeMinTerm();
-   void BarrelShifter(bool desc, unsigned short bit_mask, unsigned short data_old, unsigned short data_new, unsigned short& data_out);
+   enum Channel { CH_A = 0, CH_B = 1, CH_C = 2, CH_D = 3, CH_IDLE = 4 };
+
+   typedef enum {
+      BLT_IDLE,
+      BLT_AREA,
+      BLT_LINE_1,    // error accumulator update
+      BLT_LINE_2,    // channel C read
+      BLT_LINE_3,    // free cycle
+      BLT_LINE_4,    // channel D write, pointer / shift update
+   } BlitterState;
+
+   void Start();
+   void Finish();
+   bool AreaCycle();
+   bool LineCycle();
+   bool ComputeAreaWord();
+   void NextAreaWord();
+   void SetResult(unsigned short d);
+
+   bool Use(Channel ch) const { return (bltcon0_ & (0x800 >> ch)) != 0; }
+   bool Descending() const { return (bltcon1_ & 0x2) != 0; }
+   bool Running() const { return (dmacon_->dmacon_ & 0x240) == 0x240; }
 
    Motherboard* motherboard_;
    DMAControl * dmacon_;
 
-   ////////////////////////////////////////////
-   // Blitter state machine
-   typedef enum {
-      BLT_IDLE,
-      BLT_INIT,
-      BLT_SRC_A,
-      BLT_SRC_B,
-      BLT_SRC_C,
-      BLT_DST_D,
-      BLT_LINE_1,
-      BLT_LINE_2,
-      BLT_LINE_3,
-      BLT_LINE_4,
-   } BlitterState;
-   BlitterState blitter_state_;
+   BlitterState state_;
+   bool start_pending_;          // BLTSIZE written, blit not started yet (waits for BLTEN)
 
-   struct InnerRegister
-   {
-      int r_stblit : 1;
-      int r_bltbusy : 1;
-      int r_last_cyc_p3 : 1;
-      unsigned short r_ash_msk : 16;
-      unsigned short r_bsh_msk : 16;
-      int r_ptr_wr_val : 23;
-      int mod_rd_val : 22;
-   } internal_;     
+   // Area mode : cycle sequence of one word
+   Channel cycles_[4];
+   unsigned int nb_cycles_;
+   unsigned int cycle_index_;
 
-   ////////////////////////////////////////////
-   // Blitter engine
-   unsigned short pipeline_[3];
-   unsigned short pipeline_counter_;
-   unsigned char channel_read_;
-
-   unsigned short output_;
-   bool output_ready_;
-
-   ////////////////////////////////////////////
-   // Blitter Registers
-   // DMA blitter registers
-   unsigned short blt_d_dat_;
-   unsigned short blt_c_dat_;
-   unsigned short blt_b_dat_;
-   unsigned short blt_a_dat_;
-
-   // Bltcon
+   // Registers
    unsigned short bltcon0_;
    unsigned short bltcon1_;
+   unsigned short afwm_;
+   unsigned short alwm_;
+   unsigned short dat_[4];       // BLTxDAT (D = last result)
+   unsigned short modulo_[4];
+   unsigned int address_[4];
 
-   // Blt PT:
-   // A
-   unsigned short modulo_a_;
-   unsigned int address_a_;
-   unsigned int mask_a_;
-   // B
-   unsigned short modulo_b_;
-   unsigned int address_b_;
-   // C 
-   unsigned short modulo_c_;
-   unsigned int address_c_;
-   // Destination
-   unsigned short modulo_d_;
-   unsigned int address_d_;
+   // Size
+   unsigned int width_;
+   unsigned int height_;
+   unsigned int width_count_;
+   unsigned int height_count_;
 
-   // Window Size
-   unsigned char window_width_;
-   unsigned char  window_width_count_;
-   unsigned short window_height_;
-   unsigned short window_height_count_;
+   // Data path state
+   unsigned short a_old_;
+   unsigned short b_old_;
+   bool fill_carry_;
 
-   // line drawing variable
-   
-   unsigned short r_bltahold;
-   unsigned short r_bltbhold;
-   unsigned short r_BLTCDAT;
-
-   unsigned short r_bltaold;
-   unsigned short r_bltbold;
-
-
-   bool sign;
-   bool sign_del;
-   unsigned char first_pixel;
-
-   bool last_word_;
-   bool first_word_;
+   // Line mode state
+   bool sign_;
+   bool sign_del_;
+   bool first_pixel_;
+   bool first_write_;
 };

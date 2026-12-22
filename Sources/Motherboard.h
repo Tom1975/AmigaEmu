@@ -33,6 +33,7 @@ public :
    DiskController* GetDiskController() { return &drive_; }
    ILogger* GetLogger() { return logger_; }
    Bitplanes * GetBitplanes() { return &bitplanes_; }
+   DMAControl* GetDmaControl() { return &dma_control_; }
 
    unsigned char* GetRom () { return rom_; }
 

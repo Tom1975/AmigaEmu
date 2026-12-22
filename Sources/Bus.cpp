@@ -10,6 +10,7 @@ Bus::Bus(): tick_count_(0),
             tick_to_access_(0), 
             operation_complete_(false), 
             agnus_bus_required_(false), 
+            cpu_blitter_wait_(0),
             operation_memory(this, ram_), 
             pending_(nullptr),
             wait_dma_to_complete_(false),
@@ -363,11 +364,22 @@ void Bus::TickDMA()
       {
          // Copper
          if (!copper_->DmaTick())
-            // Blitter
-            if (!blitter_->DmaTick())
-               // 68000 
+         {
+            // Blitter. Without BLTPRI, a CPU that waited 3 slots gets the next one.
+            bool blitter_used = false;
+            const bool cpu_starved = agnus_bus_required_ && cpu_blitter_wait_ >= 3 && (dma_control_->dmacon_ & 0x400) == 0;
+            if (!cpu_starved)
+               blitter_used = blitter_->DmaTick();
+
+            if (blitter_used)
+            {
                if (agnus_bus_required_)
-               {
+                  cpu_blitter_wait_++;
+            }
+            // 68000
+            else if (agnus_bus_required_)
+            {
+               cpu_blitter_wait_ = 0;
 
                   operation_memory.address_ = address_;
                   operation_memory.data_ = data_;
@@ -377,7 +389,8 @@ void Bus::TickDMA()
                   operation_memory.operation_complete_ = false;
                   pending_ = &operation_memory;
                   agnus_bus_required_ = false;
-               }
+            }
+         }
       }
       else
       {
