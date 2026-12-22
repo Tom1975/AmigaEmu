@@ -305,6 +305,8 @@ protected:
    unsigned int DecodeMoveq();
    unsigned int DecodeMulu();
    unsigned int DecodeNot();
+   void EnterIllegal();
+   bool CheckInvalidAddressingMode();
    unsigned int DecodeNotSupported();
    unsigned int DecodeOr();
    unsigned int DecodeOriSr();

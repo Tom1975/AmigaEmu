@@ -70,11 +70,16 @@ AddressingMode* AddressingModeFactory::InitAlu(unsigned char m, unsigned char xn
          immediate_.Init(am_size);
          return &immediate_;
       default:
-         // Invalid ?
-         return nullptr;
+         // Invalid mode : the CPU checks invalid_ and takes the illegal instruction exception.
+         // Return a harmless addressing mode so that the decoder can go on.
+         invalid_ = true;
+         immediate_.Init(am_size);
+         return &immediate_;
       }
    }
-   return nullptr;
+   invalid_ = true;
+   immediate_.Init(am_size);
+   return &immediate_;
 }
 
 AddressingMode* AddressingModeFactory::InitNewAlu(unsigned char m, unsigned char xn, unsigned int size)
@@ -132,9 +137,14 @@ AddressingMode* AddressingModeFactory::InitNewAlu(unsigned char m, unsigned char
          immediate_.Init(am_size);
          return &immediate_;
       default:
-         // Invalid ?
-         return nullptr;
+         // Invalid mode : the CPU checks invalid_ and takes the illegal instruction exception.
+         // Return a harmless addressing mode so that the decoder can go on.
+         invalid_ = true;
+         immediate_.Init(am_size);
+         return &immediate_;
       }
    }
-   return nullptr;
+   invalid_ = true;
+   immediate_.Init(am_size);
+   return &immediate_;
 }

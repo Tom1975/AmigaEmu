@@ -180,6 +180,7 @@ void M68k::Tick()
    }
    while ((new_opcode_==0) && ((this->*current_function_)()))
    {
+      CheckInvalidAddressingMode();
       index_list_++;
       if (current_working_list_[index_list_] == nullptr)
       {
@@ -4243,15 +4244,38 @@ unsigned int M68k::TRAP( unsigned int vector)
    return (this->*current_function_)();
 }
 
+// Illegal instruction / Line A / Line F : first step of the exception sequence.
 unsigned int M68k::DecodeNotSupported()
 {
-   if (pc_ != 0xFC0568)
+   EnterIllegal();
+   return true;
+}
+
+void M68k::EnterIllegal()
+{
+   switch (ird_ & 0xF000)
    {
-      int dbg = 1;
+   case 0xA000: vector_ = 10; break;   // Line 1010 emulator
+   case 0xF000: vector_ = 11; break;   // Line 1111 emulator
+   default:     vector_ = 4; break;    // Illegal instruction
    }
-   // Set Exception vector 4.
-   vector_ = 4;
-   
+   sr_trapped_ = sr_;
+   sr_ |= 0x2000;    // Set S
+   sr_ &= 0x7FFF;    // Remove T
+   pc_ -= 4;         // The stacked PC is the address of the illegal opcode
+}
+
+// An addressing mode that does not exist for this instruction was decoded : illegal instruction.
+bool M68k::CheckInvalidAddressingMode()
+{
+   if (!source_factory_.invalid_ && !destination_factory_.invalid_)
+      return false;
+   source_factory_.invalid_ = false;
+   destination_factory_.invalid_ = false;
+   EnterIllegal();
+   // The main loop goes on with IllegalInstruction_[1] (stack PC, SR, jump to the vector)
+   current_working_list_ = M68k::IllegalInstruction_;
+   index_list_ = 0;
    return true;
 }
 

@@ -24,6 +24,9 @@ public:
    AddressingMode* GetAddressDisplacement() { return &address_displacement_; }
    AddressingMode* GetAddressIndex() { return &address_index_; }
 
+   // Set when an invalid mode was requested (illegal instruction). Cleared by the CPU.
+   bool invalid_ = false;
+
 
 protected:
    AMRegister data_register_;

@@ -168,3 +168,66 @@ TEST(Paula, IPL_LEVELS)
    paula->SetIntEna(0x4000);                                // master disable
    EXPECT_EQ(*pin, 0);
 }
+
+// Illegal instructions : ILLEGAL, invalid effective address, Line A, Line F.
+// Exception frame : SR at (SSP), address of the faulty opcode at (SSP+2).
+TEST(Cpu68k, CPU_ILLEGAL)
+{
+   struct Case { unsigned char op_hi, op_lo; unsigned int vector; const char* name; };
+   const Case cases[] = {
+      { 0x4A, 0xFC, 4, "ILLEGAL" },
+      { 0xC8, 0xFF, 4, "AND.W <invalid ea>,D4" },
+      { 0x4E, 0x7B, 4, "MOVEC (68010+)" },
+      { 0xA0, 0x00, 10, "Line A" },
+      { 0xF2, 0x00, 11, "Line F" },
+   };
+   for (const Case& c : cases)
+   {
+      TestEngineCpu engine;
+      unsigned char* ram = engine.GetRam();
+      memset(ram, 0, 512 * 1024);
+      const unsigned int handler = 0x7000;
+      ram[c.vector * 4 + 2] = handler >> 8;
+      ram[c.vector * 4 + 3] = handler & 0xFF;
+      ram[handler] = 0x4E; ram[handler + 1] = 0x71;
+      ram[handler + 2] = 0x4E; ram[handler + 3] = 0x71;
+
+      const unsigned char code[] = { 0x4E, 0x71, c.op_hi, c.op_lo, 0x00, 0x00, 0x00, 0x00, 0x4E, 0x71 };
+      engine.RunOpcode(code, sizeof(code), 1);        // NOP at 0xD2
+      engine.Get68k()->SetDataSsp(0x40000);
+      engine.Get68k()->SetDataSr(0x0300);              // user mode
+      engine.RunMoreOpcode(1);
+
+      const unsigned int pc = engine.Get68k()->GetPc();
+      EXPECT_GE(pc, handler) << c.name;
+      EXPECT_LE(pc, handler + 4) << c.name;
+      EXPECT_EQ(engine.Get68k()->GetSr() & 0x2000, 0x2000) << c.name;
+      const unsigned int ssp = engine.Get68k()->GetDataSsp();
+      ASSERT_EQ(ssp, 0x40000u - 6) << c.name;
+      EXPECT_EQ((ram[ssp] << 8) | ram[ssp + 1], 0x0300) << c.name;
+      const unsigned int stacked_pc = (ram[ssp + 2] << 24) | (ram[ssp + 3] << 16) | (ram[ssp + 4] << 8) | ram[ssp + 5];
+      EXPECT_EQ(stacked_pc, 0xD4u) << c.name;
+   }
+}
+
+// MOVE.W D0,<invalid destination> (mode 7, reg 5 does not exist) : illegal, the handler runs normally
+TEST(Cpu68k, CPU_ILLEGAL_MOVE_DESTINATION)
+{
+   TestEngineCpu engine;
+   unsigned char* ram = engine.GetRam();
+   memset(ram, 0, 512 * 1024);
+   ram[4 * 4 + 2] = 0x70; ram[4 * 4 + 3] = 0x00;
+   // Handler : MOVEQ #1,D1 ; NOP ; NOP
+   ram[0x7000] = 0x72; ram[0x7001] = 0x01;
+   ram[0x7002] = 0x4E; ram[0x7003] = 0x71;
+   ram[0x7004] = 0x4E; ram[0x7005] = 0x71;
+
+   const unsigned char code[] = { 0x4E, 0x71, 0x3B, 0xC0, 0x4E, 0x71, 0x4E, 0x71 };   // NOP ; MOVE.W D0,<7/5>
+   engine.RunOpcode(code, sizeof(code), 1);
+   engine.Get68k()->SetDataSsp(0x40000);
+   engine.Get68k()->SetDataSr(0x2700);
+   engine.Get68k()->SetDataRegister(1, 0);
+   engine.RunMoreOpcode(3);
+   EXPECT_EQ(engine.Get68k()->GetDataRegister(1), 1u);     // handler ran its MOVEQ
+   EXPECT_EQ(engine.Get68k()->GetDataSsp(), 0x40000u - 6);
+}
