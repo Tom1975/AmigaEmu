@@ -65,6 +65,7 @@ public:
    virtual ~TestEngineCpu();
 
    M68k* Get68k() { return motherboard_->GetCpu(); }
+   Motherboard* GetMotherboard() { return motherboard_; }
    Bus* GetBus() { return motherboard_->GetBus(); }
    unsigned char* GetRam() { return motherboard_->GetBus()->GetRam(); }
 

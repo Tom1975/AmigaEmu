@@ -484,7 +484,9 @@ bool TestOpcodeWordDiv(unsigned char opcode[2], unsigned int reg_6_in, unsigned 
 TEST(Cpu68k, CPU_DIVS_W_D_D)
 {
    unsigned char opcode[] = { 0x89, 0xC6 }; // divs.w d6, d4
-   ASSERT_EQ(TestOpcodeWordDiv(opcode, 0x1d9, 0x8271, 0x0, 0xFE3CFFBD, 0x8), true);   // divs 1d9, 8271 = ffbd, rest FE3C
+   // The dividend is a signed 32-bit value
+   ASSERT_EQ(TestOpcodeWordDiv(opcode, 0x1d9, 0xFFFF8271, 0x0, 0xFE3CFFBD, 0x8), true);   // -32143 / 473 = -67 (ffbd), rest -452 (FE3C)
+   ASSERT_EQ(TestOpcodeWordDiv(opcode, 0x1d9, 0x00008271, 0x0, 0x011B0046, 0x0), true);   // 33393 / 473 = 70, rest 283
 
 }
 

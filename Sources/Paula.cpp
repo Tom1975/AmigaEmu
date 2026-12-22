@@ -368,10 +368,11 @@ void Paula::SetAdkCon(unsigned short set)
 void Paula::SetIntReq(unsigned short intreq)
 {
    //
+   // Bits 0-13 are requests (bit 13 = EXTER, CIA-B). Bit 14 (INTEN) has no meaning here.
    if (intreq & 0x8000)
-      int_req_ |= (intreq & 0x1FFF);
+      int_req_ |= (intreq & 0x3FFF);
    else
-      int_req_ &= ((~intreq) & 0x1FFF);
+      int_req_ &= ~(intreq & 0x3FFF);
    CheckInt();
 }
 
@@ -405,93 +406,22 @@ void Paula::Int(unsigned short interrupt)
 
 void Paula::CheckInt()
 {
-   // Check interruption
-   if ((int_ena_ & INTEN)
-      && interrupt_pin_ != nullptr)
+   if (interrupt_pin_ == nullptr)
+      return;
+
+   // IPL level = highest enabled pending request (0 if none or INTEN cleared)
+   unsigned char level = 0;
+   if (int_ena_ & INTEN)
    {
-      // Check interuption
-      unsigned short int_result = int_ena_ & int_req_;
-      if (int_result & 0x6000)
-      {
-         // Level 6
-         *interrupt_pin_ = 6;
-         int_result |= 0x2000;
-      }
-      else if (int_result & 0x1800)
-      {
-         // Level 5
-         *interrupt_pin_ = 5;
-         int_result |= (int_result & 0x1000)?0x1000:0x800;
-      }
-      else if (int_result & 0x0400)
-      {
-         // Level 4
-         *interrupt_pin_ = 4;
-         int_result |= 0x400;
-      }
-      else if (int_result & 0x0200)
-      {
-         // Level 4
-         *interrupt_pin_ = 4;
-         int_result |= 0x200;
-      }
-      else if (int_result & 0x0100)
-      {
-         // Level 4
-         *interrupt_pin_ = 4;
-         int_result |= 0x100;
-      }
-      else if (int_result & 0x080)
-      {
-         // Level 4
-         *interrupt_pin_ = 4;
-         int_result |= 0x80;
-      }
-
-      else if (int_result & 0x0040)
-      {
-         // Level 3
-         *interrupt_pin_ = 3;
-         int_result |= 0x40;
-      }
-      else if (int_result & 0x0020)
-      {
-         // Level 3
-         *interrupt_pin_ = 3;
-         int_result |= 0x20;
-      }
-      else if (int_result & 0x0010)
-      {
-         // Level 3
-         *interrupt_pin_ = 3;
-         int_result |= 0x10;
-      }
-      else if (int_result & 0x0008)
-      {
-         // Level 2
-         *interrupt_pin_ = 2;
-         int_result |= 0x8;
-      }
-      else if (int_result & 0x0004)
-      {
-         // Level 1
-         *interrupt_pin_ = 1;
-         int_result |= 0x4;
-      }
-      else if (int_result & 0x0002)
-      {
-         // Level 1
-         *interrupt_pin_ = 1;
-         int_result |= 0x2;
-      }
-      else if (int_result & 0x0001)
-      {
-         // Level 1
-         *interrupt_pin_ = 1;
-         int_result |= 0x1;
-      }
+      const unsigned short pending = int_ena_ & int_req_ & 0x3FFF;
+      if (pending & EXTER) level = 6;
+      else if (pending & (DSKSYN | RBF)) level = 5;
+      else if (pending & (AUD3 | AUD2 | AUD1 | AUD0)) level = 4;
+      else if (pending & (BLIT | VERTB | COPER)) level = 3;
+      else if (pending & PORTS) level = 2;
+      else if (pending & (SOFT | DSKBLK | TBE)) level = 1;
    }
-
+   *interrupt_pin_ = level;
 }
 
 

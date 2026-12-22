@@ -1,5 +1,6 @@
 #include "M68k.h"
 #include <cstring>
+#include <cstdint>
 #include <cstdio>
 #include <stdarg.h>
 
@@ -3386,31 +3387,30 @@ unsigned int M68k::DecodeDivs()
 
 unsigned int M68k::OpcodeDivu()
 {
-   // Do it and adjust the flags
-   unsigned int s1 = d_[(ird_ >> 9) & 0x7];
-   unsigned short s2 = destination_alu_->GetU16();
+   // 32-bit unsigned dividend / 16-bit unsigned divisor
+   const unsigned int dividend = d_[(ird_ >> 9) & 0x7];
+   const unsigned int divisor = destination_alu_->GetU16();
 
-   if (s2 == 0)
+   if (divisor == 0)
    {
-      TRAP(5);
-      return true;
+      sr_ &= ~F_C;
+      return TRAP(5);
    }
-   unsigned int result = s1 / s2;
-   unsigned short rest = s1 - ((s1 / s2)*s2);
+   const unsigned int quotient = dividend / divisor;
+   const unsigned int rest = dividend % divisor;
 
-   if (result >= 0x10000)
+   sr_ &= ~(F_N | F_Z | F_V | F_C);
+   if (quotient > 0xFFFF)
    {
-      // Nothing to do
+      // Overflow : destination unchanged. N/Z undefined in the PRM : real 68000 gives N=1, Z=0
+      sr_ |= F_V | F_N;
    }
    else
    {
-      d_[(ird_ >> 9) & 0x7] = (rest<<16)|(result & 0xFFFF);
+      d_[(ird_ >> 9) & 0x7] = (rest << 16) | quotient;
+      if (quotient & 0x8000) sr_ |= F_N;
+      if (quotient == 0) sr_ |= F_Z;
    }
-   
-
-   sr_ &= 0xFFF0;
-   if (result & 0x8000)sr_ |= F_N;
-   if (result == 0) sr_ |= F_Z;
 
    // Wait for xxx cycle :
    // todo
@@ -3422,30 +3422,30 @@ unsigned int M68k::OpcodeDivu()
 
 unsigned int M68k::OpcodeDivs()
 {
-   // Do it and adjust the flags
-   short s1 = destination_alu_->GetU16();
-   short s2 = d_[(ird_ >> 9) & 0x7];
+   // 32-bit signed dividend / 16-bit signed divisor
+   const int64_t divisor = static_cast<short>(destination_alu_->GetU16());
+   const int64_t dividend = static_cast<int32_t>(d_[(ird_ >> 9) & 0x7]);
 
-   if (s1 == 0)
+   if (divisor == 0)
    {
-      TRAP(5);
-      return true;
+      sr_ &= ~F_C;
+      return TRAP(5);
    }
-   short result = s2 / s1;
-   short rest = s2 - result*s1;
+   // 64-bit arithmetic : no undefined behaviour for -2^31 / -1
+   const int64_t quotient = dividend / divisor;    // truncated toward zero
+   const int64_t rest = dividend % divisor;        // same sign as the dividend
 
-   sr_ &= 0xFFF0;
-   if (result & 0x8000) sr_ |= F_N;
-   if (result == 0) sr_ |= F_Z;
-
-
-   if (result >= 0x10000)
+   sr_ &= ~(F_N | F_Z | F_V | F_C);
+   if (quotient < -32768 || quotient > 32767)
    {
-      sr_ |= F_V;
+      // Overflow : destination unchanged. N/Z undefined in the PRM : real 68000 gives N=1, Z=0
+      sr_ |= F_V | F_N;
    }
    else
    {
-      d_[(ird_ >> 9) & 0x7] = (rest << 16) | (result&0xFFFF);
+      d_[(ird_ >> 9) & 0x7] = ((static_cast<unsigned int>(rest) & 0xFFFF) << 16) | (static_cast<unsigned int>(quotient) & 0xFFFF);
+      if (quotient < 0) sr_ |= F_N;
+      if (quotient == 0) sr_ |= F_Z;
    }
    Fetch();
    return true;
@@ -4210,7 +4210,8 @@ unsigned int M68k::INT()
 
    sr_ |= 0x2000; // Set S
 
-   sr_ |= (int_ << 8);
+   // The interrupt mask is replaced by the level being serviced
+   sr_ = (sr_ & ~0x0700) | ((int_ & 0x7) << 8);
    
 
    sr_ &= 0x3FFF; // Remove T
