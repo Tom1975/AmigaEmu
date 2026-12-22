@@ -8,7 +8,7 @@ public :
    RegisterList(unsigned int* address_registers, unsigned int* data_registers, unsigned int * pc, AddressingModeFactory* factory, unsigned int* usp, unsigned int *ssp, unsigned short *sr);
    virtual ~RegisterList();
 
-   void Init(unsigned short mask, bool predecrement, unsigned int direction, AddressingMode* source_alu, unsigned int size);
+   void Init(unsigned short mask, bool predecrement, unsigned int direction, AddressingMode* source_alu, unsigned int size, unsigned int base_register, unsigned int base_value);
    bool Tranfert(AddressingMode*& source, AddressingMode*& destination);
    void Clear();
 

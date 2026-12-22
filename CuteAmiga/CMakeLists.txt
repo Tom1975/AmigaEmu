@@ -11,12 +11,13 @@ set(CMAKE_AUTOUIC ON)
 
 include_directories( ${AmigaCore} )
 
-find_package(Qt5Widgets REQUIRED)
+# Qt6 if available, Qt5 otherwise
+find_package(QT NAMES Qt6 Qt5 COMPONENTS Widgets REQUIRED)
+find_package(Qt${QT_VERSION_MAJOR} COMPONENTS Core Widgets REQUIRED)
+set(QtPrefix Qt${QT_VERSION_MAJOR})
 
-qt5_add_resources(QRCS resources.qrc)
-
-if(Qt5_FOUND AND WIN32 AND TARGET Qt5::qmake AND NOT TARGET Qt5::windeployqt)
-    get_target_property(_qt5_qmake_location Qt5::qmake IMPORTED_LOCATION)
+if(WIN32 AND TARGET ${QtPrefix}::qmake AND NOT TARGET ${QtPrefix}::windeployqt)
+    get_target_property(_qt5_qmake_location ${QtPrefix}::qmake IMPORTED_LOCATION)
 
     execute_process(
         COMMAND "${_qt5_qmake_location}" -query QT_INSTALL_PREFIX
@@ -28,15 +29,15 @@ if(Qt5_FOUND AND WIN32 AND TARGET Qt5::qmake AND NOT TARGET Qt5::windeployqt)
     set(imported_location "${qt5_install_prefix}/bin/windeployqt.exe")
 
     if(EXISTS ${imported_location})
-        add_executable(Qt5::windeployqt IMPORTED)
+        add_executable(${QtPrefix}::windeployqt IMPORTED)
 
-        set_target_properties(Qt5::windeployqt PROPERTIES
+        set_target_properties(${QtPrefix}::windeployqt PROPERTIES
             IMPORTED_LOCATION ${imported_location}
         )
     endif()
 endif()
 
-get_target_property(_qmake_executable Qt5::qmake IMPORTED_LOCATION)
+get_target_property(_qmake_executable ${QtPrefix}::qmake IMPORTED_LOCATION)
 get_filename_component(_qt_bin_dir "${_qmake_executable}" DIRECTORY)
 find_program(WINDEPLOYQT_EXECUTABLE windeployqt HINTS "${_qt_bin_dir}")
 
@@ -97,16 +98,47 @@ set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_RELWITHDEBINFO} /DSFML_STA
 set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} /DSFML_STATIC ")
 endif()
 
-qt5_add_resources(QRCS resources.qrc)
+if(QT_VERSION_MAJOR EQUAL 6)
+  qt6_add_resources(QRCS resources.qrc)
+else()
+  qt5_add_resources(QRCS resources.qrc)
+endif()
 
 add_executable (CuteAmiga WIN32 ${SRCS} ${HEADERS} ${UI_HEADERS} ${UIS} ${QRCS})
 
 target_compile_features(CuteAmiga PRIVATE cxx_std_17)
 
-target_link_libraries(CuteAmiga ${Qt5Widgets_LIBRARIES} OpenAL Qt5::Core Qt5::Widgets 
+target_link_libraries(CuteAmiga OpenAL ${QtPrefix}::Core ${QtPrefix}::Widgets 
 						AmigaCore
 						)
-#if(WIN32)
-    #include(Windeployqt)
-    #windeployqt(CuteAmiga ${INSTALL_BIN_PATH})
-#endif()
+# Make CuteAmiga.exe runnable from the build directory : OpenAL and Qt dlls next to it
+if(WIN32)
+  add_custom_command(TARGET CuteAmiga POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:OpenAL> $<TARGET_FILE_DIR:CuteAmiga>
+    COMMENT "Copying OpenAL next to CuteAmiga"
+  )
+  # Kickstart ROMs (not in the repository) : copied if found
+  set(KICKSTART_DIR "${CMAKE_SOURCE_DIR}/../02 - ROMS" CACHE PATH "Folder containing the Kickstart ROM images")
+  file(GLOB_RECURSE KICKSTART_ROMS "${KICKSTART_DIR}/*.rom")
+  if(KICKSTART_ROMS)
+    add_custom_command(TARGET CuteAmiga POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different ${KICKSTART_ROMS} $<TARGET_FILE_DIR:CuteAmiga>
+      COMMENT "Copying Kickstart ROMs next to CuteAmiga"
+    )
+  else()
+    message(STATUS "No Kickstart ROM found in ${KICKSTART_DIR} (set KICKSTART_DIR)")
+  endif()
+  if(WINDEPLOYQT_EXECUTABLE)
+    add_custom_command(TARGET CuteAmiga POST_BUILD
+      COMMAND "${WINDEPLOYQT_EXECUTABLE}" --no-translations --no-compiler-runtime \"$<TARGET_FILE:CuteAmiga>\"
+      COMMENT "Deploying Qt libraries using windeployqt"
+    )
+  endif()
+  # --hide needs the "offscreen" platform, that windeployqt does not copy
+  if(EXISTS "${_qt_bin_dir}/../plugins/platforms/qoffscreen.dll")
+    add_custom_command(TARGET CuteAmiga POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_qt_bin_dir}/../plugins/platforms/qoffscreen$<$<CONFIG:Debug>:d>.dll" "$<TARGET_FILE_DIR:CuteAmiga>/platforms/"
+      COMMENT "Copying the offscreen platform plugin"
+    )
+  endif()
+endif()

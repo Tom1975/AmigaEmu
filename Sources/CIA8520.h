@@ -22,8 +22,9 @@ public:
    void Out (unsigned char addr, unsigned char data);
 
    // External access
-   unsigned char GetPA() { return pra_; };
-   unsigned char GetPB() { return prb_; };
+   // Level of the pins : an input pin (DDR = 0) is pulled up
+   unsigned char GetPA() { return static_cast<unsigned char>(pra_ | ~ddra_); };
+   unsigned char GetPB() { return static_cast<unsigned char>(prb_ | ~ddrb_); };
 
    // sp, cnt, 
    void Sp(bool set);
@@ -66,6 +67,8 @@ protected:
    unsigned short intreq_;
 
    void HandleControlRegister(unsigned int timer);
+   void SetInterrupt(unsigned char source);
+   bool CountDown(unsigned short& timer, unsigned short latch, unsigned char& control, unsigned char source);
    unsigned char cra_;
    unsigned char crb_;
 

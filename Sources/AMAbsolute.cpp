@@ -11,6 +11,7 @@ void AMAbsolute::Init(unsigned int size, unsigned int size_to_read)
 {
    size_ = size_to_read;
    size_fetch_ = size;//
+   short_address_ = (size == 1);
    
    result_ = 0;
    size_read_ = 0;
@@ -26,9 +27,9 @@ void AMAbsolute::Init(unsigned int size, unsigned int size_to_read)
 
 void AMAbsolute::Increment(int nb_increment)
 {
-   // Reinit the size read
-   size_read_ = 0;
+   // MOVEM : go after the words already read
    address_to_read_ += (sizeof(unsigned short))*size_read_;
+   size_read_ = 0;
 }
 
 void AMAbsolute::Decrement(int nb_increment)
@@ -80,7 +81,8 @@ void AMAbsolute::AddWord(unsigned short value)
       size_fetch_--;
       address_to_read_ <<= 16;
       address_to_read_ |= value;
-
+      // A short address is sign extended : $8000-$FFFF is the top of the memory map
+      if (short_address_) address_to_read_ = static_cast<unsigned int>(static_cast<short>(value));
    }
    else
    {
@@ -155,102 +157,4 @@ unsigned short AMAbsolute::WriteNextWord(unsigned int& address_to_write)
    address_to_read_ += 2;
    return input_ >> (written_input_ * 16);
    
-}
-
-//////////////////
-// Do somme math !
-void AMAbsolute::Subq(unsigned char data, unsigned char size, unsigned short& sr)
-{
-   unsigned int new_value;
-   unsigned int old_value;
-   unsigned int mask;
-   switch (size_)
-   {
-   case Byte:
-      old_value = GetU8();
-      mask = 0xFF;
-      break;
-   case Word:
-      old_value = GetU16();
-      mask = 0xFFFF;
-      break;
-   case Long:
-      old_value = GetU32();
-      mask = 0xFFFFFFFF;
-      break;
-   }
-   
-   new_value = (old_value - data) & mask;
-
-   ComputeFlags(sr, old_value, new_value, data);
-
-   // Nothing to do here
-   WriteInput(new_value);
-}
-
-void AMAbsolute::Add(AddressingMode* source, unsigned short& sr)
-{
-   WriteInput(this->GetU32() + source->GetU32());
-}
-
-void AMAbsolute::Lsd(bool right, unsigned short& sr)
-{
-   if (right)
-   {
-      input_ = GetU16();
-      if (input_ & 0x1)
-      {
-         sr |= 0x10 | 0x1;
-      }
-      else
-      {
-         sr &= ~(0x10| 0x1);
-      }
-
-      input_ >>= 1;
-   }
-   else
-   {
-      input_ = GetU16();
-      if (input_ & 0x8000)
-      {
-         sr |= 0x10 | 0x1;
-      }
-      else
-      {
-         sr &= ~(0x10 | 0x1);
-      }
-
-      input_ <<= 1;
-   }
-}
-
-void AMAbsolute::Sub(AddressingMode* source, unsigned short& sr)
-{
-   // todo
-   WriteInput( this->GetU32() - source->GetU32());
-}
-
-void AMAbsolute::Or(AddressingMode* source, unsigned short& sr)
-{
-   switch (size_)
-   {
-   case Byte:
-      result_ = source->GetU8() | (result_&0xFF);
-      break;
-   case Word:
-      result_ = source->GetU16() | (result_ & 0xFFFF);
-      break;
-   case Long:
-      result_ = source->GetU32() | (result_ );
-      break;
-   }
-   
-}
-
-
-void AMAbsolute::Not( unsigned short& sr)
-{
-   input_ = ~(this->GetU32());
-   ComputeFlagsNul(sr, input_, size_);
 }

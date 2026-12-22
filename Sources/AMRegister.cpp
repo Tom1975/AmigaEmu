@@ -35,7 +35,8 @@ void AMRegister::Init(unsigned int reg_number, unsigned int size)
          current_register_ = usp_;
       }
    }
-
+   sign_extend_ = false;
+   Init();
 }
 
 void AMRegister::Increment(int nb_increment)
@@ -52,17 +53,17 @@ void AMRegister::Decrement(int nb_increment)
 // Get value
 unsigned char AMRegister::GetU8()
 {
-   return (unsigned char)*current_register_ & 0xFF;
+   return (unsigned char)value_ & 0xFF;
 }
 
 unsigned short AMRegister::GetU16()
 {
-   return (unsigned short)*current_register_ & 0xFFFF;
+   return (unsigned short)value_ & 0xFFFF;
 }
 
 unsigned int AMRegister::GetU32()
 {
-   return *current_register_;
+   return value_;
 }
 
 unsigned int AMRegister::GetEffectiveAddress()
@@ -113,6 +114,7 @@ bool AMRegister::WriteInput(unsigned int value)
       *current_register_ = value;
       break;
    }
+   value_ = *current_register_;
    return false;
 }
 
@@ -130,7 +132,7 @@ bool AMRegister::WriteInput(AddressingMode* source)
       break;
    }
    case 1: // Word
-      if (type_address_)
+      if (type_address_ || sign_extend_)
       {
          unsigned long src = source->GetU16();
          // Sign extension !
@@ -149,6 +151,7 @@ bool AMRegister::WriteInput(AddressingMode* source)
       *current_register_ = source->GetU32();
       break;
    }
+   value_ = *current_register_;
    return false;
 }
 
@@ -160,167 +163,4 @@ unsigned short AMRegister::WriteNextWord(unsigned int& address_to_write)
 {
    // Nothing to do : Write is done in WriteInput...
    return 0;
-}
-
-//////////////////
-// Do somme math !
-void AMRegister::Add(AddressingMode* source, unsigned short& sr)
-{
-   // todo
-   if ( this == source)
-   { 
-      int dbg = 1;
-   }
-   *current_register_ = this->GetU32() + source->GetU32();
-}
-
-void AMRegister::Btst(unsigned int bit_tested, unsigned short& sr)
-{
-   if (type_address_)
-   {
-      AddressingMode::Btst(bit_tested, sr);
-   }
-   else
-   {
-      if (GetU32()  & (1 << (bit_tested & 0x1F)))
-      {
-         sr = sr & ~04;
-      }
-      else
-      {
-         sr |= 0x4;
-      }
-   }
-}
-
-void AMRegister::Or(AddressingMode* source, unsigned short& sr)
-{
-   switch (size_)
-   {
-   case 0:
-      *current_register_ = *current_register_ | (unsigned char)source->GetU8();
-      break;
-   case 1:
-      *current_register_ = *current_register_ | (unsigned short)source->GetU16();
-      break;
-   case 2:
-      *current_register_ = *current_register_ | (unsigned long)source->GetU32();
-      break;
-   }
-}
-
-void AMRegister::Sub(AddressingMode* source, unsigned short& sr)
-{
-   unsigned int sm, dm, rm;
-   
-   sm = source->GetU32();
-   dm = *current_register_;
-
- 
-   switch (size_)
-   {
-   case 0:
-      rm = (char)dm - (char)source->GetU8();
-      break;
-   case 1:
-      if (IsAddressRegister() == false)
-      {
-         sm = source->GetU16();
-         dm = GetU16();
-         rm = ((short)dm - (short)sm) & 0xFFFF;
-      }
-      else
-      {
-         rm = dm - (short)source->GetU16();
-      }
-      break;
-   case 2:
-      rm = (long)dm - (long)sm;
-      break;
-   }
-   WriteInput(rm);
-   //rm = *current_register_;
-
-   // Flags
-   if (IsAddressRegister() == false)
-   {
-      ComputeFlagsSub(sr, sm, dm, rm, size_);
-   }
-
-}
-
-void AMRegister::Not(unsigned short& sr)
-{
-   switch (size_)
-   {
-   case 0:
-   {
-      unsigned char result = *current_register_ & 0xFF;
-      result = ~result;
-      *current_register_ &= 0xFFFFFF00;
-      *current_register_ |= result;
-      break;
-   }
-   case 1:
-   {
-      unsigned short result = *current_register_ & 0xFFFF;
-      result = ~result;
-      *current_register_ &= 0xFFFF0000;
-      *current_register_ |= result;
-      break;
-   }
-   case 2:
-   {
-      *current_register_ = ~*current_register_;
-      break;
-   }
-   }
-
-   ComputeFlagsNul(sr, *current_register_, size_);
-}
-
-void AMRegister::Subq(unsigned char data, unsigned char size, unsigned short& sr)
-{
-   unsigned int new_value;
-   unsigned int old_value;
-   unsigned int mask;
-   if (IsAddressRegister() == false)
-   {
-      unsigned int result;
-      switch (size_)
-      {
-         case 0:
-         {
-            mask = 0xFF;
-            result = *current_register_ & 0xFF;
-            *current_register_ &= 0xFFFFFF00;
-            break;
-         }
-         case 1:
-         {
-            mask = 0xFFFF;
-            result = *current_register_ & 0xFFFF;
-            *current_register_ &= 0xFFFF0000;
-            break;
-         }
-         case 2:
-         {
-            mask = 0xFFFFFFFF;
-            result = *current_register_;
-            *current_register_ = 0;
-            break;
-         }
-      }
-      old_value = result;
-      result -= data;
-      result &= mask;
-      *current_register_ |= result;
-      new_value = result;
-
-      ComputeFlags(sr, old_value, new_value, data);
-   }
-   else
-   {
-      *current_register_ -= data;
-   }
 }

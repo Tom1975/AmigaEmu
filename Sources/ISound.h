@@ -40,6 +40,10 @@ public:
    virtual void AddBufferToPlay(IWaveHDR*) = 0;
 
    virtual void SyncWithSound() {};
+
+   // Buffers waiting to be played (-1 : unknown), and how many of them there should be
+   virtual int GetQueuedBuffers() { return -1; }
+   virtual int GetTargetBuffers() { return 8; }
 };
 
 

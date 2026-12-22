@@ -154,8 +154,8 @@ TEST(Cpu68k_MOVEM, CPU_MOVEM_W_D16AN_D)
    ram[0x527] = 0x78;
    test_engine.RunOpcode(opcode, sizeof(opcode), 1);
    ASSERT_EQ(test_engine.Get68k()->GetAddressRegister(1), 0x500); // Check A1
-   ASSERT_EQ(test_engine.Get68k()->GetDataRegister(2), 0x77771234); // Check D2
-   ASSERT_EQ(test_engine.Get68k()->GetDataRegister(3), 0x88885678); // Check D3
+   ASSERT_EQ(test_engine.Get68k()->GetDataRegister(2), 0x00001234); // Check D2 : sign extended to 32 bits
+   ASSERT_EQ(test_engine.Get68k()->GetDataRegister(3), 0x00005678); // Check D3
 }
 //    D -> (d8.An.Xn)
 //    D -> (xxx).W
@@ -367,7 +367,8 @@ TEST(Cpu68k_MOVE, CPU_MOVE_TO_SR)
 {
    TestEngineCpu test_engine;
    unsigned char opcode[] = { 0x46, 0xC2 }; // Move D0, SR
-   ASSERT_EQ(test_engine.TestOpcodeWordD2(opcode, 0x55555555, 0x271F, 0x55555555, 0x55), true);
+   // Bits 5 to 7 of SR do not exist on the 68000
+   ASSERT_EQ(test_engine.TestOpcodeWordD2(opcode, 0x55555555, 0x271F, 0x55555555, 0x15), true);
    ASSERT_EQ(test_engine.TestOpcodeWordD2(opcode, 0, 0x271F, 0, 0x0), true);
    ASSERT_EQ(test_engine.TestOpcodeWordD2(opcode, 0x14, 0x0, 0x14, 0x14), true);
 

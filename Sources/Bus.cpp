@@ -14,7 +14,7 @@ Bus::Bus(): tick_count_(0),
             operation_memory(this, ram_), 
             pending_(nullptr),
             wait_dma_to_complete_(false),
-            odd_counter_(0), 
+            odd_counter_(1), 
             address_(0),
             agnus_(nullptr),
             denise_(nullptr),
@@ -70,6 +70,20 @@ void Bus::Reset()
    br_ = INACTIVE;
    bg_ = INACTIVE;
    bgack_ = INACTIVE;
+
+   // Drop any access in progress, so it cannot complete the first read after the reset
+   current_operation_ = NONE;
+   operation_complete_ = false;
+   tick_to_access_ = 0;
+   agnus_bus_required_ = false;
+   wait_dma_to_complete_ = false;
+   cpu_blitter_wait_ = 0;
+   operation_memory.operation_complete_ = true;
+   pending_ = nullptr;
+
+   // DMA slots restart with the beam position (see Agnus::Reset)
+   tick_count_ = 0;
+   odd_counter_ = 1;
 }
 
 unsigned int Bus::Write(unsigned int address, unsigned short data)
@@ -78,7 +92,7 @@ unsigned int Bus::Write(unsigned int address, unsigned short data)
    {
       int dbg = 1;
    }
-   address_ = address;
+   address_ = address & 0xFFFFFF;    // The 68000 has 24 address lines
    operation_complete_ = false;
    current_operation_ = WRITE;
    data_ = data;
@@ -113,7 +127,7 @@ bool Bus::WriteFinished()
 
 unsigned int Bus::Read(unsigned int address)
 {
-   address_ = address;
+   address_ = address & 0xFFFFFF;    // The 68000 has 24 address lines
    operation_complete_ = false;
    current_operation_ = READ;
 
@@ -289,6 +303,10 @@ void Bus::TickDMA()
       
    }
 
+   // Start of line : Paula sends its audio DMA requests to Agnus
+   if (tick_count_ == 0)
+      paula_->DmaAudioLineStart();
+
    // Is it an odd or even tick ?
    bool dma_used = false;
    if (tick_count_ & 1)
@@ -296,6 +314,8 @@ void Bus::TickDMA()
       // Check first DMA bitplane
       unsigned int first_dma_bitplane = agnus_->ddfstrt_&0xFF;
       // odd : 
+      // Slots (color clock) : refresh 1, 3, 5 - disk 7, 9, B - audio D, F, 11, 13. The fourth refresh slot
+      // (case 0) is at the end of the line before ($E2).
       switch (odd_counter_++)
       {
       case 0:
@@ -326,11 +346,6 @@ void Bus::TickDMA()
          break;
       case 10:
          dma_used = paula_->DmaAudioTick(3);
-
-         if ((dma_control_->dmacon_ & 0x200)  == 0x200 
-            && (dma_control_->dmacon_ & 0xF) != 0
-            )
-            paula_->DmaAudioSampleOver();
          break;
          // Sprite DMA
       case 11:
@@ -401,7 +416,7 @@ void Bus::TickDMA()
       // refresh odd_counter_
       if (agnus_->horizontal_counter_ == 0)
       {
-         odd_counter_ = 0;
+         odd_counter_ = 1;
       }
    }
    else
@@ -459,7 +474,7 @@ void Bus::DmaOperationMemory::DoDma ()
             break;
          default:
          {
-            bus_->logger_->Log(ILogger::Severity::SEV_DEBUG, "RGA Read unhandled : %4.4X", address_ & 0x1FF);
+            if (bus_->logger_) bus_->logger_->Log(ILogger::Severity::SEV_DEBUG, "RGA Read unhandled : %4.4X", address_ & 0x1FF);
             int dbg = 1;
             break;
          }

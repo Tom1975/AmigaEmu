@@ -2,181 +2,74 @@
 
 /*
  * (C) Copyright 2017 Thomas GUILLEMIN
- * 
- * 
  *
+ * Audio output : from the DACs of Paula to the sound device (and / or a WAV file).
  */
-#include "stdio.h"
+#include <cstdio>
+#include <functional>
+#include <string>
 
+#include "AudioOutput.h"
 #include "ISound.h"
-#include "ILogger.h"
 
-#ifndef MINIMUM_DEPENDENCIES
-#include <atomic>
-#include <thread>
-#endif
-
-#define NB_BUFFERS 32
-class SoundBuffer 
+class SoundMixer
 {
 public:
-   SoundBuffer();
-   virtual ~SoundBuffer();
+   static const int WAV_RATE = 44100;
 
-   virtual void InitBuffer();
-   virtual void AddSound(double  left, double  right);
-   virtual bool Advance();
-   double * GetLeftBuffer() { return buffer_left_; }
-   double * GetRightBuffer() { return buffer_right_; }
-protected:
-#define BUFFER_SIZE 2500
-   double buffer_left_[BUFFER_SIZE];
-   double buffer_right_[BUFFER_SIZE];
-   int offset_;
-};
-
-class SoundMixer : public ISoundMixer
-{
-public:
    SoundMixer();
    virtual ~SoundMixer();
 
-   virtual void StopMixer();
-   virtual void StartMixer();
+   // sound : output device (nullptr : none)
+   void Init(ISound* sound);
+   void Reset();
 
-   void SetLog(ILogger* log) { log_ = log; };
-   void Init(ISound* sound, IExternalSource* tape = nullptr);
-
-   // Add sound
-   void AddSample(char left, char right);
-   void AddSound(double  volume_left, double  volume_right);
-   unsigned int Tick();
-   void PrepareBufferThread();
-
-   void BeginRecord();
-   void EndRecord() {
-      stop_recording_ = true;
-   };
-   bool IsRecording() { return record_; };
-
-   void SyncOnSound (bool set){sync_on_sound_ = set;};
-
-protected:
-   ILogger* log_;
-
-   bool sync_on_sound_;
-   
-   // Filtering on output
-   void FiltrerOnSamples(double* array_left, double* array_right, unsigned int nb_samples);
-
-   double tape_adjust_volume_;
-   double *xv_left_;
-   double *xv_right_;
-   double *yv_left_;
-   double *yv_right_;
-
-   double gain_;
-   double * coefx_;
-   double * coefy_;
-
-   bool start_recording_;
-   bool stop_recording_;
-
-   void BeginRecordImp();
-   void EndRecordImp();
-   struct Wave {
-      char riff[4];        // RIFF chunk 
-      int taille;          // La taille du fichier - 8 Ou subTaille2 + 44 - 8
-      char wave[4];        // "WAVE"
-      char fmt[4];         // "fmt "
-      int sub_taille1;      // Header size until "data"
-      short format_audio;   // File format
-      short nombre_canaux;  // Channel number
-      int freq_ech;         // Sample frequency
-      int byte_rate;        // Byte rate : number of octet per second.freqEch * nombreCanaux * bitsParEch / 8
-      short align;         // Number of octet by sample. nombreCanaux * bitsParEch / 8 
-      short bits_par_ech;    // Bits par �chantillon
-      char data[4];       // "data" word
-      int sub_taille2;      // data size
-   };
-
-   // Buffers pool
-   class BufferItem
+   // Every color clock : sum of the DACs on each side
+   void Tick(int left, int right)
    {
-   public:
-      BufferItem() {}
-      virtual ~BufferItem(){}
-      void Init() {
-         status_ = FREE; buffer_.InitBuffer();
-         sample_number_ = 0;
-      }
+      if (active_ && analog_.Push(left, right))
+         AddFiltered();
+   }
 
-      enum BufferState {
-         FREE,
-         IN_USE,
-         LOCKED,
-         TO_PLAY,
-      };
+   // Low pass filter driven by the power led
+   void SetLedFilter(bool on) { analog_.SetLedFilter(on); }
+   bool GetLedFilter() const { return analog_.GetLedFilter(); }
 
-      SoundBuffer buffer_;
-      BufferState status_;
-      int sample_number_;
-   };
+   // Emulation speed in %. The sound is played at the same speed (so is its pitch, like a tape).
+   // 0 (unlimited) : no sound on the device.
+   void SetSpeed(int percent);
 
-   BufferItem *buffer_list_;
-   // Current buffer lists
-   int index_current_buffer_;
+   // Record to a WAV file (44.1 kHz, 16 bits, stereo). One emulated second is one second in the file,
+   // at any speed.
+   bool StartWav(const std::string& path);
+   void StopWav();
+   bool IsRecording() const { return wav_file_ != nullptr; }
+
+   // Sample rate correction for this fill level of the device queue (in buffers) : the emulation and the
+   // sound card do not have the same clock. +/- 0.5 % at most, which cannot be heard.
+   static double RateAdjust(double queued, double target);
+
+private:
+   void AddFiltered();
+   void UpdateActive() { active_ = (wav_file_ != nullptr) || (sound_ != nullptr && speed_ != 0); }
+   void PlaySample(short left, short right);
+   void WriteWavHeader();
 
    ISound* sound_;
-   int sample_number_;
+   int speed_;
+   bool active_;
 
-#ifndef NO_MULTITHREAD
-   std::thread * worker_thread_;
-   std::atomic_bool finished_;
-#else
-   bool finished_;
-#endif
-   
-   /////////////////////// Conversion 
-   // Convertion of full buffer
-   void ConvertToWav(SoundBuffer* buffer_in);
-   double buffer_left_[BUFFER_SIZE*2];
-   double buffer_right_[BUFFER_SIZE*2];
-   int offset_buffer_to_convert_;
-   IWaveHDR* current_wav_buffer_;
-   int current_wav_index_;
+   AnalogStage analog_;
+   Resampler device_resampler_;
+   Resampler wav_resampler_;
+   Resampler::Output device_output_;
+   Resampler::Output wav_output_;
 
-   ///////////////////////
-   // Tape reference
-   IExternalSource* tape_;
+   // Buffer being filled
+   IWaveHDR* current_buffer_;
+   int current_index_;
 
-   ///////////////////////
-   // Record to wav file
-   bool GetNewSoundFile(char * buffer, unsigned int size);
-   void AddRecord(char left, char right);
-   void InitWave(Wave* wav, unsigned int length);
-
-   bool record_;
-   FILE * rec_file_;
-   unsigned int data_rec_size_;
-
-   static char volume_[256];
-};
-
-class SoundSource 
-{
-public:
-   SoundSource(SoundMixer * sound_hub);
-
-   virtual void AddSound(int volume_left, int volume_right, int volume_center);
-   virtual void AddSoundLeft(int volume_1, int volume_2, int volume_3);
-   virtual void AddSoundRight(int volume_1, int volume_2, int volume_3);
-
-   inline void Reinit() {}
-protected:
-   // Counter for buffer creation
-   static double volume_[256];
-
-   SoundMixer * sound_mixer_;
-
+   // Record
+   FILE* wav_file_;
+   unsigned int wav_samples_;
 };

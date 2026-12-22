@@ -26,11 +26,6 @@ public:
    virtual bool WriteComplete();
    virtual unsigned short WriteNextWord(unsigned int& address_to_write);
 
-   virtual void Subq(unsigned char data, unsigned char size, unsigned short& sr);
-   virtual void Add(AddressingMode* source, unsigned short& sr);
-   virtual void Sub(AddressingMode* source, unsigned short& sr);
-   virtual void Not(unsigned short& sr);
-   virtual void Or(AddressingMode* source, unsigned short& sr);
 
 protected:
    // Generic datas

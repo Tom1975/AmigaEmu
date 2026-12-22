@@ -46,6 +46,10 @@ int main(int argc, char *argv[])
    QCommandLineOption frames("frames", "Quit after <n> emulated frames.", "n");
    QCommandLineOption screenshot("screenshot", "Save the last frame (see --frames) to <file> (png).", "file");
    QCommandLineOption slow_ram("slow-ram", "Slow RAM at $C00000 in KB : 0, 256 or 512 (default 512, like an A500 with the A501 expansion).", "kb", "512");
+   QCommandLineOption speed("speed", "Emulation speed in % of a real Amiga, 25 to 1000, or 'max' (no sound).", "percent");
+   QCommandLineOption wav("wav", "Record the sound to <file> (WAV, 44.1 kHz, 16 bits, stereo).", "file");
+   parser.addOption(speed);
+   parser.addOption(wav);
    parser.addOption(df0);
    parser.addOption(rom);
    parser.addOption(hide_option);
@@ -77,6 +81,18 @@ int main(int argc, char *argv[])
       if (!ok || (options.slow_ram_kb != 0 && options.slow_ram_kb != 256 && options.slow_ram_kb != 512))
       {
          fprintf(stderr, "Invalid --slow-ram value (0, 256 or 512)\n");
+         return 1;
+      }
+   }
+   options.wav_path = parser.value(wav);
+   if (parser.isSet(speed))
+   {
+      bool ok = true;
+      const QString value = parser.value(speed);
+      options.speed = (value == "max") ? static_cast<int>(SpeedControl::UNLIMITED) : value.toInt(&ok);
+      if (!ok || (value != "max" && (options.speed < SpeedControl::SPEED_MIN || options.speed > SpeedControl::SPEED_MAX)))
+      {
+         fprintf(stderr, "Invalid --speed value (25 to 1000, or max)\n");
          return 1;
       }
    }

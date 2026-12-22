@@ -113,6 +113,18 @@ unsigned char DiskDrive::Advance()
    return value;
 }
 
+void DiskDrive::Rotate(unsigned int bits, bool index_pin)
+{
+   if (!motor_ || disk_inserted_ == nullptr) return;
+   const size_t size = disk_inserted_->side_[side_].track_[track_].size_;
+   if (size == 0) return;
+
+   head_ += bits;
+   index_ = (head_ >= size);
+   if (index_) head_ %= size;
+   if (index_pin && cia_ != nullptr) cia_->Flag(index_);
+}
+
 unsigned short DiskDrive::ReadAndAdvance()
 {
    unsigned short data = 0;

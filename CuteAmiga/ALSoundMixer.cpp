@@ -11,7 +11,8 @@ ALSoundMixer::ALSoundMixer():sample_rate_(0),
    last_used_buffer_(nullptr), 
    device_(nullptr), 
    context_(nullptr),
-   format_(AL_FORMAT_STEREO16)
+   format_(AL_FORMAT_STEREO16),
+   source_(0)
 {
    device_ = alcOpenDevice(NULL);
    if (device_) 
@@ -26,7 +27,7 @@ ALSoundMixer::ALSoundMixer():sample_rate_(0),
       wav_buffers_list_[i].buffer_length_ = 0;
       wav_buffers_list_[i].status_ = IWaveHDR::UNUSED;
    }
-   Init(44100, 8, 2);
+   Init(44100, 16, 2);
 }
 
 ALSoundMixer::~ALSoundMixer()
@@ -171,34 +172,54 @@ IWaveHDR* ALSoundMixer::GetFreeBuffer()
 
 void ALSoundMixer::AddBufferToPlay(IWaveHDR* new_buffer)
 {
-   ALenum error;
-   OAWaveHDR* oal_wav = (OAWaveHDR*)new_buffer;
+   OAWaveHDR* oal_wav = static_cast<OAWaveHDR*>(new_buffer);
    alBufferData(oal_wav->buffer, format_, oal_wav->data_, oal_wav->buffer_length_, sample_rate_);
-   if ((error = alGetError()) != AL_NO_ERROR)
-   {
-   }
-
-   alSourceQueueBuffers(source_, 1, &((OAWaveHDR*)new_buffer)->buffer);
-   if ((error = alGetError()) != AL_NO_ERROR)
-   {
-   }
-   // If not launch, play the music !
-   ALint source_state;
-   alGetSourcei(source_, AL_SOURCE_STATE, &source_state);
-   
-   if (!play_ || source_state != AL_PLAYING)
-   {
-      
-          
-      alSourcePlay(source_);
-      if ((error = alGetError()) != AL_NO_ERROR)
-      {
-      }
-
-      play_ = true;
-   }
    new_buffer->status_ = IWaveHDR::INQUEUE;
 
+   ALint source_state = AL_STOPPED;
+   alGetSourcei(source_, AL_SOURCE_STATE, &source_state);
+   if (source_state == AL_PLAYING)
+      alSourceQueueBuffers(source_, 1, &oal_wav->buffer);
+   else
+      Restart(oal_wav->buffer);
+   alGetError();
+}
+
+// First buffer, or the queue ran dry (pause, slow host...) : put some silence before the sound, so that
+// the queue is at its normal level at once instead of running dry again and again (crackles).
+void ALSoundMixer::Restart(ALuint first_buffer)
+{
+   alSourceStop(source_);
+   alSourcei(source_, AL_BUFFER, 0);      // Every buffer is removed from the queue
+
+   unsigned int silences = 0;
+   for (auto& wav : wav_buffers_list_)
+   {
+      if (wav.buffer == first_buffer || wav.status_ == IWaveHDR::USED)
+         continue;
+      wav.status_ = IWaveHDR::UNUSED;
+      if (silences < TARGET_BUFFERS_ - 1)
+      {
+         memset(wav.data_, 0, wav.buffer_length_);
+         alBufferData(wav.buffer, format_, wav.data_, wav.buffer_length_, sample_rate_);
+         alSourceQueueBuffers(source_, 1, &wav.buffer);
+         wav.status_ = IWaveHDR::INQUEUE;
+         silences++;
+      }
+   }
+   alSourceQueueBuffers(source_, 1, &first_buffer);
+   alSourcePlay(source_);
+   play_ = true;
+}
+
+int ALSoundMixer::GetQueuedBuffers()
+{
+   if (context_ == nullptr)
+      return -1;
+   ALint queued = 0, processed = 0;
+   alGetSourcei(source_, AL_BUFFERS_QUEUED, &queued);
+   alGetSourcei(source_, AL_BUFFERS_PROCESSED, &processed);
+   return queued - processed;
 }
 
 void ALSoundMixer::SyncWithSound()

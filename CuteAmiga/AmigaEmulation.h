@@ -1,5 +1,7 @@
 ﻿#pragma once
 
+#include <atomic>
+#include <chrono>
 #include <thread>
 #include <queue>
 #include <functional>
@@ -11,6 +13,7 @@
 #include "Motherboard.h"
 #include "Breakpoint.h"
 #include "HardwareInterface.h"
+#include "SpeedControl.h"
 
 class IUpdate
 {
@@ -59,15 +62,22 @@ public:
    // static function
    static void Begin(void* param);
 
-   int GetSpeed() {return speed_percent_; }
+   // Speed in % of the real machine : 25 to 1000, or SpeedControl::UNLIMITED
+   void SetSpeed(int percent);
+   // Speed really reached, 0 when the emulation is stopped
+   int GetSpeed() { return running_ ? speed_control_.GetMeasuredSpeed() : 0; }
+
+   // Record the sound to a WAV file. An empty path stops the record
+   void RecordSound(const std::string& path);
 protected:
 
    void MainLoop();
-   void HandleSyncro(int runtime);
+   void Synchronize(uint64_t cck);
 
-   int time_computed_;
-   std::chrono::time_point<std::chrono::steady_clock> time_elapsed_;
-   int speed_percent_;
+   // Color clocks run between two synchronisations (5 ms)
+   static const unsigned int SLICE_CCK = 17734;
+   SpeedControl speed_control_;
+   std::atomic<bool> running_;
 
    typedef unsigned int (AmigaEmulation::*RunFunc)();
    RunFunc current_function_;

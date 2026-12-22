@@ -53,7 +53,7 @@ public:
    }
    void SetVpos(unsigned short data) {
       lof_ = data >> 15;
-      line_counter_ = ((data & 0x1) << 8);
+      line_counter_ = (line_counter_ & 0xFF) | ((data & 0x1) << 8);      // Only V8 is written
    }
 
 

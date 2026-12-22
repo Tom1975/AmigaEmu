@@ -32,24 +32,22 @@ TEST(DISABLED_Cpu68k, CPU_CMPA)
 // CMPI
 TEST(Cpu68k, CPU_CMPI)
 {
-   unsigned int data_register_array[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
-   unsigned int pc = 0;
-   unsigned int usp, ssp;
-   unsigned short sr = 0;
-   AMRegister data_register(data_register_array, &pc, false, &usp, &ssp, &sr);
-
-   // .b
-   data_register_array[0] = 0x3F;
-   data_register.Init(0, 0);
-   // 3F, 3F => 
-   data_register.Cmp(0x3F, sr, true);
-   ASSERT_EQ(sr, 0x4); //  !N, Z, !V, !C,
-
-   data_register.Cmp(0x40, sr, true);
-   ASSERT_EQ(sr, 0x9); //  N, !Z, V, C
-
-   data_register.Cmp(0x3E, sr, true);
-   ASSERT_EQ(sr, 0x0); //  !N, !Z, !V, !C
+   // CMPI.B #data, D0 with D0 = $3F
+   const struct { unsigned char data; unsigned short flags; } cases[] = {
+      { 0x3F, 0x4 }, //  !N, Z, !V, !C
+      { 0x40, 0x9 }, //  N, !Z, !V, C
+      { 0x3E, 0x0 }, //  !N, !Z, !V, !C
+   };
+   for (const auto& test : cases)
+   {
+      TestEngineCpu test_engine;
+      test_engine.Get68k()->SetDataRegister(0, 0x3F);
+      test_engine.Get68k()->SetDataSr(0x2000);
+      const unsigned char opcode[] = { 0x0C, 0x00, 0x00, test.data };
+      test_engine.RunOpcode(opcode, sizeof(opcode), 1);
+      ASSERT_EQ(test_engine.Get68k()->GetDataSr() & 0x1F, test.flags);
+      ASSERT_EQ(test_engine.Get68k()->GetDataRegister(0), 0x3F);
+   }
 }
 
 TEST(Cpu68k, CPU_CMP_b_An_p_D) // CMP.B (A2)+, D1

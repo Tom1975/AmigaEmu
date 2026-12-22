@@ -5,6 +5,7 @@
 #include <QSettings>
 #include <QFile>
 #include <QFileDialog>
+#include <QInputDialog>
 #include <QApplication>
 #include <cstdio>
 
@@ -16,6 +17,9 @@ MainWindow::MainWindow(QWidget *parent) :
    exec_(this),
    bitplane_(this),
    disk_debug_(this), 
+   speed_percent_(100),
+   speed_group_(nullptr),
+   custom_speed_action_(nullptr),
    ui(new Ui::MainWindow)
 {
    ui->setupUi(this);
@@ -35,6 +39,12 @@ MainWindow::MainWindow(QWidget *parent) :
    connect(ui->actionBitplane, &QAction::triggered, this, &MainWindow::Bitplane);
    connect(ui->actionDisk, &QAction::triggered, this, &MainWindow::DiskDebug);
    connect(ui->actionInsert_disk_df0, &QAction::triggered, this, &MainWindow::InsertDisk);
+
+   CreateSpeedMenu();
+   QAction* record = new QAction("Record sound (WAV)...", this);
+   record->setCheckable(true);
+   ui->menuFile->addAction(record);
+   connect(record, &QAction::toggled, this, &MainWindow::RecordSound);
 
    connect(ui->display_, SIGNAL(Update()),
       this, SLOT(Update()), Qt::QueuedConnection);
@@ -88,6 +98,11 @@ bool MainWindow::InitEmulation(const LaunchOptions& options)
 
    // Load configuration
    LoadConfig();
+
+   // Speed : command line, then last one used. An unattended run does not depend on the configuration.
+   SetSpeed(options_.speed >= 0 ? options_.speed : (options_.hide ? 100 : speed_percent_));
+   if (!options_.wav_path.isEmpty())
+      emu_handler_->RecordSound(options_.wav_path.toStdString());
 
    // Disk given on the command line
    if (!options_.df0_path.isEmpty())
@@ -162,6 +177,8 @@ void MainWindow::SaveConfig()
    }
    settings.setValue("breakpoints/number", nb_breapkoints_saved);
 
+   settings.setValue("emulation/speed", speed_percent_);
+
    // Disk status (df0-df3)
    if (df0_path_.length() > 0)
    {
@@ -175,6 +192,8 @@ void MainWindow::LoadConfig()
    auto pb_handler = emu_handler_->GetBreakpointHandler();
    QSettings settings(QString("config/config.ini"), QSettings::IniFormat);
    
+   speed_percent_ = settings.value("emulation/speed", 100).toInt();
+
    int nb_breapkoints = settings.value("breakpoints/number", 0).toInt();
    
    // Breakpoints
@@ -205,6 +224,68 @@ void MainWindow::LoadConfig()
 void MainWindow::closeEvent(QCloseEvent *event)
 {
    SaveConfig();
+}
+
+void MainWindow::CreateSpeedMenu()
+{
+   QMenu* menu = new QMenu("Speed", this);
+   ui->menubar->insertMenu(ui->menuDebug->menuAction(), menu);
+   speed_group_ = new QActionGroup(this);
+
+   for (int percent : { 25, 50, 75, 100, 150, 200, 400, static_cast<int>(SpeedControl::UNLIMITED) })
+   {
+      QString text = QString::number(percent) + " %";
+      if (percent == 100) text += " (real Amiga)";
+      if (percent == SpeedControl::UNLIMITED) text = "Maximum (no sound)";
+      QAction* action = menu->addAction(text);
+      action->setCheckable(true);
+      action->setData(percent);
+      speed_group_->addAction(action);
+      connect(action, &QAction::triggered, this, [this, percent]() { SetSpeed(percent); });
+   }
+   custom_speed_action_ = menu->addAction("Other...");
+   custom_speed_action_->setCheckable(true);
+   speed_group_->addAction(custom_speed_action_);
+   connect(custom_speed_action_, &QAction::triggered, this, &MainWindow::AskSpeed);
+}
+
+void MainWindow::SetSpeed(int percent)
+{
+   if (percent != SpeedControl::UNLIMITED)
+      percent = qBound(static_cast<int>(SpeedControl::SPEED_MIN), percent, static_cast<int>(SpeedControl::SPEED_MAX));
+   speed_percent_ = percent;
+   emu_handler_->SetSpeed(percent);
+
+   QAction* current = custom_speed_action_;
+   for (QAction* action : speed_group_->actions())
+   {
+      if (action != custom_speed_action_ && action->data().toInt() == percent)
+         current = action;
+   }
+   current->setChecked(true);
+}
+
+void MainWindow::AskSpeed()
+{
+   bool ok = false;
+   const int current = (speed_percent_ == SpeedControl::UNLIMITED) ? 100 : speed_percent_;
+   const int percent = QInputDialog::getInt(this, "Speed", "Speed, in % of a real Amiga :", current, SpeedControl::SPEED_MIN, SpeedControl::SPEED_MAX, 5, &ok);
+   SetSpeed(ok ? percent : speed_percent_);
+}
+
+void MainWindow::RecordSound(bool on)
+{
+   QString path;
+   if (on)
+   {
+      path = QFileDialog::getSaveFileName(this, "Record sound", QString(), "WAV (*.wav)");
+      if (path.isEmpty())
+      {
+         static_cast<QAction*>(sender())->setChecked(false);
+         return;
+      }
+   }
+   emu_handler_->RecordSound(path.toStdString());
 }
 
 void MainWindow::Break()
@@ -295,7 +376,12 @@ void MainWindow::Update()
    }
 
    // Speed percentage
-   speed_.setNum(emu_handler_->GetSpeed());
+   QString text = QString::number(emu_handler_->GetSpeed()) + " %";
+   if (speed_percent_ == SpeedControl::UNLIMITED)
+      text += " (max)";
+   else if (speed_percent_ != 100)
+      text += " (" + QString::number(speed_percent_) + " %)";
+   speed_.setText(text);
 }
 
 /////////////////////////////////////////////////////////////////////////////

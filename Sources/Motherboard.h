@@ -30,6 +30,9 @@ public :
    Agnus* GetAgnus() { return &agnus_; }
    Denise* GetDenise() { return &denise_; }
    Paula* GetPaula() { return &paula_; }
+   CIA8520* GetCiaA() { return &cia_a_; }
+   CIA8520* GetCiaB() { return &cia_b_; }
+   SoundMixer* GetSoundMixer() { return &sound_mixer_; }
    DiskController* GetDiskController() { return &drive_; }
    ILogger* GetLogger() { return logger_; }
    Bitplanes * GetBitplanes() { return &bitplanes_; }
@@ -61,7 +64,11 @@ public :
 
    void Reset();
 
-   bool GetLed() { return led_; }
+   // Color clocks since power on
+   unsigned long long GetCckCount() const { return cck_count_; }
+
+   // Power led : bright when CIA-A PA1 is low. The same signal switches the audio filter.
+   bool GetLed() { return (cia_a_.GetPA() & 0x2) == 0; }
    bool GetDriveLed(unsigned int drive) { return drive_.IsMotorOn(drive); };
 
 protected:
@@ -72,11 +79,10 @@ protected:
    // Counters 
    unsigned int counters_;
    unsigned int debug_count_;
+   unsigned long long cck_count_ = 0;
    // Main bus and wires
    Bus bus_;
 
-   // Led
-   bool led_;
    // Devices
    M68k m68k_;
 

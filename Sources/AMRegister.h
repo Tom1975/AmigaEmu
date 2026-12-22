@@ -8,6 +8,11 @@ public:
 
    AMRegister(unsigned int* registers, unsigned int * pc, bool address, unsigned int* usp, unsigned int *ssp, unsigned short *sr);
    virtual void Init(unsigned int reg_number, unsigned int size);
+   // The value is latched when the operand is read
+   virtual void Init() { value_ = *current_register_; }
+   void Latch(unsigned int value) { value_ = value; }
+   // MOVEM.W : a word loaded in a data register is sign extended
+   void SetSignExtend(bool sign_extend) { sign_extend_ = sign_extend; }
 
    virtual void Increment(int nb_increment);
    virtual void Decrement(int nb_increment);
@@ -27,13 +32,6 @@ public:
    virtual bool WriteComplete();
    virtual unsigned short WriteNextWord(unsigned int& address_to_write);
 
-   virtual void Subq(unsigned char data, unsigned char size, unsigned short& sr);
-   virtual void Add(AddressingMode* source, unsigned short& sr);
-   virtual void Sub(AddressingMode* source, unsigned short& sr);
-   virtual void Not(unsigned short& sr);
-   virtual void Or(AddressingMode* source, unsigned short& sr);
-   virtual void Lsd(bool right, unsigned short& sr){};
-   virtual void Btst(unsigned int bit_tested, unsigned short& sr);
 
    virtual bool IsDataRegister() { return type_address_==false; }
    virtual bool IsAddressRegister() { return type_address_ == true; }
@@ -51,5 +49,7 @@ protected:
    unsigned int register_number_;
    unsigned int size_;
    bool type_address_;
+   bool sign_extend_;
+   unsigned int value_;
 };
 

@@ -45,6 +45,7 @@ public:
    // To be redefined, once we have a rolling drive, etc.
    unsigned short ReadNextWord();
    unsigned char Advance();
+   void Rotate(unsigned int bits);
 
 private:
    ILogger* logger_;

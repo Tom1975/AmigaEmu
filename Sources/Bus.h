@@ -249,7 +249,7 @@ protected:
    bool memory_overlay_;
 
    // Logger
-   ILogger* logger_;    // Logger
+   ILogger* logger_ = nullptr;    // Logger
 
    CIA8520* cia_a_;
    CIA8520* cia_b_;

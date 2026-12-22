@@ -59,3 +59,24 @@ TEST(Memory, No_SlowRam)
    EXPECT_EQ(engine.GetRam()[0x100], 0);
    EXPECT_EQ(bus->SlowRamPtr(0xC00100), nullptr);
 }
+
+// The 68000 has 24 address lines : the high byte of an address is ignored
+TEST(Memory, Address24Bits)
+{
+   TestEngineCpu engine;
+   unsigned char* ram = engine.GetRam();
+   ram[0x2000] = 0x12;
+   ram[0x2001] = 0x34;
+   const unsigned char opcode[] = { 0x30, 0x39, 0xAB, 0x00, 0x20, 0x00 };     // MOVE.W $AB002000,D0
+   engine.RunOpcode(opcode, sizeof(opcode), 1);
+   EXPECT_EQ(engine.Get68k()->GetDataRegister(0) & 0xFFFF, 0x1234u);
+}
+
+// Reading a register which is not emulated (POT0DAT) without logger : no crash (found with Hybris)
+TEST(Memory, UnhandledRegisterWithoutLogger)
+{
+   TestEngineCpu engine;
+   const unsigned char opcode[] = { 0x30, 0x39, 0x00, 0xDF, 0xF0, 0x12 };     // MOVE.W $DFF012,D0
+   engine.RunOpcode(opcode, sizeof(opcode), 1);
+   EXPECT_EQ(engine.Get68k()->GetDataRegister(0) & 0xFFFF, 0u);
+}

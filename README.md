@@ -8,7 +8,9 @@ It's main goal is to be a *hobby* project : If you are looking for a precise / c
 Also, I plan to write everything from scratch : No use of existing emulator or code. This is to be sure to understand how everything is working. 
 
 What's currently included : 
-- Most 68000 insctructions, more or less precise, more or less complete.
+- All 68000 instructions, with their timings
+- Sound : the 4 voices of Paula, analog filters of the A500, WAV record
+- Emulation speed : same as a real Amiga, or from 25 % to the maximum
 - Blitter functions (except filling operation)
 - Copper
 - Disk support (only ADF files)
@@ -19,9 +21,8 @@ What's currently included :
 - Some debug tools (stop/step, memory display, bitmaps, disk status..)
 
 What's missing
-- Some 68000 instructions. Timings
+- 68000 : address error, bus error, trace
 - Complete Sprite display 
-- Sound
 - Mouse and keyboard
 - IPF, DMS, HFE, and other disk formats
 - Enhanced debug tools
@@ -61,6 +62,8 @@ Command line options :
 | `--hide` | No window at all (Qt `offscreen` platform, no display server needed). Implies `--run` |
 | `--frames <n>` | Quit after `n` emulated frames |
 | `--screenshot <file.png>` | Save frame `n` (needs `--frames`) |
+| `--speed <percent>` | Emulation speed, 25 to 1000 % of a real Amiga, or `max` (no sound). Default : last one used, 100 with `--hide` |
+| `--wav <file>` | Record the sound (44.1 kHz, 16 bits, stereo). One emulated second is one second in the file, at any speed |
 | `--slow-ram <kb>` | Slow RAM at `$C00000` : 0, 256 or 512 KB (default 512, an A500 with the A501 trapdoor expansion). Many demos and games expect it |
 
 Example (unattended run, 6 s of emulated time) :
@@ -70,7 +73,9 @@ CuteAmiga --hide --rom kick12.rom --df0 disk.adf --frames 300 --screenshot out.p
 ```
 
 Drag'n'drop files.
-Beware, lots of stuff is not working (like the reset). It's actually better to stop and restart the emulator at the moment.
+
+The speed is set in the "Speed" menu, and the status bar shows the speed really reached. The pitch of the
+sound follows the speed, like a tape.
 
 # Screenshots of current version
 

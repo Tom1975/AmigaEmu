@@ -36,8 +36,8 @@ TEST(Cpu68k, Addressing_data_register)
    ASSERT_EQ(data_register.ReadComplete(address_to_read), true) << "Read memory should be ended";
    ASSERT_EQ(data_register.GetU8(), 0x78);
    // ** Ecriture 
-   input_register.Init(5, AddressingMode::Long);
    data_register_array[5] = 0xFEDCBA98;
+   input_register.Init(5, AddressingMode::Long);
    ASSERT_EQ(data_register.WriteInput(&input_register), false);
    ASSERT_EQ(data_register.GetU8(), 0x98);
    ASSERT_EQ(data_register.GetU32(), 0x12345698);
@@ -52,8 +52,8 @@ TEST(Cpu68k, Addressing_data_register)
    ASSERT_EQ(data_register.ReadComplete(address_to_read), true) << "Read memory should be ended";
    ASSERT_EQ(data_register.GetU16(), 0x5678);
    // ** Ecriture 
-   input_register.Init(5, AddressingMode::Long);
    data_register_array[5] = 0xFEDCBA98;
+   input_register.Init(5, AddressingMode::Long);
    ASSERT_EQ(data_register.WriteInput(&input_register), false);
    ASSERT_EQ(data_register.GetU16(), 0xBA98);
    ASSERT_EQ(data_register.GetU32(), 0x1234BA98);
@@ -68,8 +68,8 @@ TEST(Cpu68k, Addressing_data_register)
    ASSERT_EQ(data_register.ReadComplete(address_to_read), true) << "Read memory should be ended";
    ASSERT_EQ(data_register.GetU32(), 0x12345678);
    // ** Ecriture 
-   input_register.Init(5, AddressingMode::Long);
    data_register_array[5] = 0xFEDCBA98;
+   input_register.Init(5, AddressingMode::Long);
    ASSERT_EQ(data_register.WriteInput(&input_register), false);
    ASSERT_EQ(data_register.GetU32(), 0xFEDCBA98);
 }
@@ -102,8 +102,8 @@ TEST(Cpu68k, Addressing_Address)
    ASSERT_EQ(data_register.GetU8(), 0x78);
 
    // ** Ecriture 
-   input_register.Init(5, AddressingMode::Long);
    data_register_array[5] = 0xFEDCBA98;
+   input_register.Init(5, AddressingMode::Long);
    ASSERT_EQ(data_register.WriteInput(&input_register), true);
    ASSERT_EQ(data_register.WriteComplete(), false);
    unsigned next_word = data_register.WriteNextWord(address_to_write);
@@ -128,8 +128,8 @@ TEST(Cpu68k, Addressing_Address)
    ASSERT_EQ(data_register.GetU16(), 0x5678);
 
    // ** Ecriture 
-   input_register.Init(5, AddressingMode::Long);
    data_register_array[5] = 0xFEDCBA98;
+   input_register.Init(5, AddressingMode::Long);
    ASSERT_EQ(data_register.WriteInput(&input_register), true);
    ASSERT_EQ(data_register.WriteComplete(), false);
    ASSERT_EQ(data_register.WriteNextWord(address_to_write), 0xBA98);
@@ -155,8 +155,8 @@ TEST(Cpu68k, Addressing_Address)
    ASSERT_EQ(data_register.GetU32(), 0x56789ABC);
 
    // ** Ecriture 
-   input_register.Init(5, AddressingMode::Long);
    data_register_array[5] = 0xFEDCBA98;
+   input_register.Init(5, AddressingMode::Long);
    ASSERT_EQ(data_register.WriteInput(&input_register), true);
    ASSERT_EQ(data_register.WriteComplete(), false);
    ASSERT_EQ(data_register.WriteNextWord(address_to_write), 0xFEDC);

@@ -34,6 +34,8 @@ public:
 
    unsigned short ReadAndAdvance();
    unsigned char Advance();
+   // The disk turns by itself while the motor is on. index_pin : the drive is selected, its index pulse reaches the CIA
+   void Rotate(unsigned int bits, bool index_pin);
 
 
    unsigned char GetSide() { return side_; }

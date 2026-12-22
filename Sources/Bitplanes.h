@@ -36,6 +36,8 @@ public:
       bpl2mod_ = data;
    }
 
+   bool IsInterlaced() const { return (bplcon0_ & 0x4) != 0; }
+
    unsigned short bplcon0_;
    unsigned short bplcon1_;
    unsigned short bplcon2_;
@@ -62,4 +64,8 @@ protected:
    // Bitplane fetch ?
    bool bitplane_fetch_;
    unsigned int bitplane_fetch_count_;
+
+   // Something has been read on this line : the modulo is to be added after the last word
+   bool modulo_pending_;
+   void AddModulo();
 };

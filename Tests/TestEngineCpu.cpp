@@ -23,7 +23,10 @@ unsigned int TestEngineCpu::RunOpcode(const unsigned char* buffer_to_run, unsign
    memcpy(&ram[0xD2], buffer_to_run, size_of_buffer);
    // Tick 8x time to init the fetch
    bus->MemoryOverlay(false);
+   // Reset forces SR to $27xx : put back the value asked by the test (in supervisor mode)
+   const unsigned short sr = m68k->GetDataSr();
    m68k->Reset();
+   m68k->SetDataSr(sr | 0x2000);
    m68k->NewOpcodeStopped();
    unsigned int count = 0;
    for (unsigned int i = 0; i < (tick + 1); i++)

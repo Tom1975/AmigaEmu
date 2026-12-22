@@ -267,3 +267,11 @@ unsigned char DiskController::Advance()
       return 0;
 }
 
+// Time goes by without disk DMA : every disk whose motor is on keeps turning
+void DiskController::Rotate(unsigned int bits)
+{
+   disk_drive_[0].Rotate(bits, sel_0_);
+   disk_drive_[1].Rotate(bits, sel_1_);
+   disk_drive_[2].Rotate(bits, sel_2_);
+   disk_drive_[3].Rotate(bits, sel_3_);
+}

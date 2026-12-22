@@ -152,40 +152,6 @@ void AMAddressDisplacement::AddWord(unsigned short value)
 }
 //////////////////
 // Write 
-void AMAddressDisplacement::Add(AddressingMode* source, unsigned short& sr)
-{
-   // todo
-   result_ = input_ = this->GetU32() + source->GetU32();
-}
-
-void AMAddressDisplacement::Sub(AddressingMode* source, unsigned short& sr)
-{
-   // todo
-   result_ = input_ = this->GetU32() - source->GetU32();
-}
-
-void AMAddressDisplacement::Or(AddressingMode* source, unsigned short& sr)
-{
-   switch (size_)
-   {
-   case Byte:
-      result_ = input_ = source->GetU8() | (result_ & 0xFF);
-      break;
-   case Word:
-      result_ = input_ = source->GetU16() | (result_ & 0xFFFF);
-      break;
-   case Long:
-      result_ = input_ = source->GetU32() | (result_ );
-      break;
-   }
-}
-
-void AMAddressDisplacement::Not(unsigned short& sr)
-{
-   result_ = input_ = ~(this->GetU32());
-   ComputeFlagsNul(sr, input_, size_);
-}
-
 bool AMAddressDisplacement::WriteInput(AddressingMode* source)
 {
    // - input
@@ -219,32 +185,3 @@ unsigned short AMAddressDisplacement::WriteNextWord(unsigned int& address_to_wri
    address_write_ += 2;
    return input_ >> (written_input_ * 16);
 }
-
-//////////////////
-// Do somme math !
-void AMAddressDisplacement::Subq(unsigned char data, unsigned char size, unsigned short& sr)
-{
-   unsigned int old_value;
-
-   // - input
-   old_value = result_;
-   result_ -= data;
-   switch (size)
-   {
-   case 0:
-      written_input_ = 1;
-      result_ = input_ = result_&0xFF;
-      break;
-   case 1:
-      written_input_ = 1;
-      result_ = input_ = result_ & 0xFFFF;
-      break;
-   case 2:
-      written_input_ = 2;
-      result_ = input_ = result_ & 0xFFFFFFFF;
-      break;
-   }
-
-   ComputeFlags(sr, old_value, input_, data);
-}
-

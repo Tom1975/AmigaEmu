@@ -38,7 +38,7 @@
 
 
 
-Motherboard::Motherboard() : m68k_(), debug_count_(0), count_E_(0), cia_a_(this, &keyboard_, 8), cia_b_(this, nullptr, 0x2000), led_(false), logger_(nullptr), count_Keyboard_(0), sound_player_(nullptr), paula_(&sound_mixer_)
+Motherboard::Motherboard() : m68k_(), debug_count_(0), count_E_(0), cia_a_(this, &keyboard_, 8), cia_b_(this, nullptr, 0x2000), logger_(nullptr), count_Keyboard_(0), sound_player_(nullptr), paula_(&sound_mixer_)
 {
    m68k_.SetBus(&bus_);
    keyboard_.SetCIA(&cia_a_);
@@ -63,7 +63,7 @@ bool Motherboard::Init(DisplayFrame* frame, HardwareIO* hardware, ILogger* logge
 {
    sound_player_ = sound_player;
 
-   sound_mixer_.Init(sound_player, nullptr);
+   sound_mixer_.Init(sound_player);
    logger_ = logger;
    frame_ = frame;
    denise_.SetDisplayFrame(frame_);
@@ -159,6 +159,7 @@ void Motherboard::HSync()
    // CIA-B TOD
    cia_b_.Tod();
    denise_.StrHor();
+   sound_mixer_.SetLedFilter(GetLed());
 }
 
 void Motherboard::ResetHCounter()
@@ -213,8 +214,7 @@ void Motherboard::WriteCiaPort(CIA8520* cia, bool a, unsigned char data, unsigne
       // CIA A
       if (a)
       {
-         // PRA
-         led_ = ((data & 0x2)==0);
+         // PRA : OVL and led are read from the pins
       }
       else
       {
@@ -292,7 +292,10 @@ void Motherboard::TickCCK(bool up)
 
    // Paula 
    if (up)
+   {
       paula_.Tick();
+      cck_count_++;
+   }
 
    // Denise
    // Gary
@@ -447,12 +450,15 @@ void Motherboard::Tick()
 
 void Motherboard::Reset()
 {
-   m68k_.Reset();
    monitor_.Reset();
    bus_.Reset();
    bus_.SetRST(Bus::ACTIVE);
    bus_.SetRST(Bus::INACTIVE);
    GetDiskController()->Reset();
+
+   // CPU last : it reads SSP / PC at $0 / $4, the ROM overlay has to be back on
+   m68k_.Reset();
+   sound_mixer_.Reset();
 
    counters_ = 0;
 }

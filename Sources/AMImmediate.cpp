@@ -84,31 +84,3 @@ unsigned short AMImmediate::WriteNextWord(unsigned int& address_to_write)
    // Nothing to do : Write is done in WriteInput...
    return 0;
 }
-
-//////////////////
-// Do somme math !
-void AMImmediate::Add(AddressingMode* source, unsigned short& sr)
-{
-   // Nothing to do ?
-}
-
-void AMImmediate::Sub(AddressingMode* source, unsigned short& sr)
-{
-   // Nothing to do ?
-}
-
-void AMImmediate::Or(AddressingMode* source, unsigned short& sr)
-{
-   // Nothing to do ?
-}
-
-void AMImmediate::Not(unsigned short& sr)
-{
-   // Nothing to do
-}
-
-void AMImmediate::Subq(unsigned char data, unsigned char size, unsigned short& sr)
-{
-   // Nothing to do here
-}
-

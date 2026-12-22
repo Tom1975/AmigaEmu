@@ -12,7 +12,7 @@ RegisterList::~RegisterList()
 
 }
 
-void RegisterList::Init(unsigned short mask, bool predecrement, unsigned int direction, AddressingMode* source_alu, unsigned int size)
+void RegisterList::Init(unsigned short mask, bool predecrement, unsigned int direction, AddressingMode* source_alu, unsigned int size, unsigned int base_register, unsigned int base_value)
 {
    predecrement_ = predecrement;
    unsigned int effective_address_base = source_alu->GetEffectiveAddress();
@@ -34,6 +34,8 @@ void RegisterList::Init(unsigned short mask, bool predecrement, unsigned int dir
             {
                reg = new AMRegister(address_registers_, pc_, true, usp_, ssp_, sr_);
                reg->Init(7 - i, size);
+               // The base register is stored with its value before the instruction
+               if (7u - i == base_register) reg->Latch(base_value);
             }
             else
             {
@@ -59,6 +61,7 @@ void RegisterList::Init(unsigned short mask, bool predecrement, unsigned int dir
          if (direction == 1)
          {
             // Memory to register
+            reg->SetSignExtend(size == 1);
             list_sources_[size_of_list_] = source_alu;
             list_destination_[size_of_list_] = reg;
          }
@@ -102,6 +105,7 @@ bool RegisterList::Tranfert(AddressingMode*& source, AddressingMode*& destinatio
 
 void RegisterList::Clear()
 {
+   if (size_of_list_ == 0) return;
    /*if (!predecrement_ && offset_write_ > 0)
    {
       temporary_ea_[offset_write_ - 1]->Increment();

@@ -113,6 +113,17 @@ protected:
    unsigned short current_data_;
 
    unsigned int new_opcode_;
+
+   // Internal operations : clocks during which the bus is not used
+   unsigned int idle_clocks_;
+   bool starting_;
+   unsigned char internal_clocks_[0x10000];
+   static unsigned int InternalClocks(unsigned short opcode);
+   static unsigned int CountBits(unsigned int value);
+   static unsigned int DivuClocks(unsigned int dividend, unsigned short divisor);
+   static unsigned int DivsClocks(int dividend, short divisor);
+   void Execute();
+
    bool irc_ready_;
    bool write_end_;
 
@@ -125,6 +136,7 @@ protected:
    /////////////////////////
    // Initialisations
    void InitOpcodes();
+   static bool IsLegalOpcode(unsigned short opcode);
    void AddCommand(unsigned short bits_used, unsigned short mask, M68k::Func func[]);
 
 
@@ -256,6 +268,32 @@ protected:
    unsigned int TRAP(unsigned int vector);
    unsigned int INT();
 
+   // JSR : address of the next instruction
+   unsigned int return_address_;
+
+   // MOVEP transfer
+   unsigned int movep_address_;
+   unsigned int movep_count_;
+   bool movep_started_;
+   bool ReadMovepEnd();
+
+   // MOVEM : address register before the transfer
+   unsigned int movem_base_;
+
+   /////////////////////////
+   // Arithmetic, common to every addressing mode
+   unsigned int& AddressRegister(unsigned int number);
+   static unsigned int ReadOperand(AddressingMode* operand, unsigned int size);
+   void SetFlagsLogic(unsigned int result, unsigned int size);
+   unsigned int AddWithFlags(unsigned int source, unsigned int destination, unsigned int x, unsigned int size, bool keep_zero);
+   unsigned int SubWithFlags(unsigned int source, unsigned int destination, unsigned int x, unsigned int size, bool keep_zero);
+   void Compare(unsigned int source, unsigned int destination, unsigned int size);
+   unsigned int SubDecimal(unsigned int source, unsigned int destination);
+   unsigned int ShiftWithFlags(unsigned int type, bool right, unsigned int value, unsigned int count, unsigned int size);
+   unsigned int ShiftRegister();
+   unsigned int ShiftMemory();
+   unsigned int WriteResult(unsigned int value);
+
    /////////////////////////
    // Decoding
    unsigned int Nothing();
@@ -288,6 +326,7 @@ protected:
    unsigned int DecodeExg();
    unsigned int DecodeExt();
    unsigned int DecodeJmp();
+   unsigned int FetchJumpAddress();
    unsigned int DecodeLea();
    unsigned int DecodeLink();
    unsigned int DecodeLink2();
@@ -302,6 +341,7 @@ protected:
    unsigned int DecodeMovembis();
    unsigned int OpcodeMovemWrite();
    unsigned int DecodeMovem2();
+   unsigned int DecodeMovep();
    unsigned int DecodeMoveq();
    unsigned int DecodeMulu();
    unsigned int DecodeNot();
@@ -317,6 +357,7 @@ protected:
    unsigned int DecodeRod2();
    unsigned int DecodeRoxd2();
    unsigned int DecodeRte();
+   unsigned int DecodeRtr();
    unsigned int DecodeRts();
    unsigned int DecodeScc();
    unsigned int DecodeStop();
@@ -326,12 +367,12 @@ protected:
    unsigned int DecodeSubq();
    unsigned int DecodeSubX();
    unsigned int DecodeSwap();
+   unsigned int DecodeTas();
    unsigned int DecodeTrap();
    unsigned int DecodeTrapV();
    unsigned int DecodeTst();
    unsigned int DecodeUnlk();
 
-   unsigned int NotImplemented();
 
    /////////////////////////
    // Opcodes
@@ -385,6 +426,8 @@ protected:
    unsigned int SimpleFetch();
    unsigned int OpcodeMulu();
    unsigned int OpcodeMuls();
+   unsigned int OpcodeMovep();
+   unsigned int OpcodeNbcd();
    unsigned int OpcodeNeg();
    unsigned int OpcodeNegX();
    unsigned int OpcodeNot();
@@ -396,6 +439,8 @@ protected:
    unsigned int OpcodeRodXd();
    unsigned int OpcodeRte();
    unsigned int OpcodeRte2();
+   unsigned int OpcodeRtr();
+   unsigned int OpcodeRtr2();
    unsigned int OpcodeRts();
    unsigned int OpcodeSbcd();
    unsigned int OpcodeScc();
@@ -406,6 +451,7 @@ protected:
    unsigned int OpcodeSubI();
    unsigned int OpcodeSubq();
    unsigned int OpcodeSubX();
+   unsigned int OpcodeTas();
    unsigned int OpcodeTst();
    unsigned int OpcodeUnlk();
 

@@ -22,11 +22,17 @@ set(SRCS
 	test_disk.cpp
 	test_div_int.cpp
 	test_copper.cpp
+	test_bitplanes.cpp
 	test_blitter.cpp
+	test_audio.cpp
+	test_audio_output.cpp
+	test_cia.cpp
+	test_speed.cpp
 	test_memory.cpp
 	test_add.cpp
 	test_addressing_modes.cpp
 	test_cmp.cpp
+	test_cpu_reference.cpp
 	test_lea.cpp
 	test_move.cpp
 	TestEngineCpu.cpp

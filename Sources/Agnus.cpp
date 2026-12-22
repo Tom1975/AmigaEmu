@@ -16,7 +16,7 @@ void Agnus::Reset()
    horizontal_counter_ = 0;
    line_counter_ = 0;
    hsync_ = vsync_ = vblank_ = 0;
-   lof_ = 0;
+   lof_ = 1;      // Long frames
    ddfstrt_ = ddfstop_ = 0;
 
    blitter_.Reset();
@@ -95,9 +95,12 @@ void Agnus::TickCCK(bool up)
             vblank_ = true;
          }
          else
-         if (line_counter_ == 312)
+         // Long frame : 313 lines (49.92 Hz). Interlace : one frame out of two is a short one (312 lines)
+         if (line_counter_ >= 312 + lof_)
          {
             line_counter_ = 0;
+            if (motherboard_->GetBitplanes()->IsInterlaced())
+               lof_ ^= 1;
             GetCopper()->VerticalRetraceBegin();
          }
       }
@@ -116,8 +119,17 @@ bool Agnus::WithinWindow(bool hires, bool& fetch)
    if (((line_counter_ > vstart) && line_counter_ <= vstop && line_counter_ > 0x2C
       /*&& horizontal_counter_ > (diwstrt_ & 0x7F) && horizontal_counter_ <= hstop*/))
    {
-      // Fetch.
-      fetch = horizontal_counter_ >= (ddfstrt_) && horizontal_counter_ <= ((ddfstop_+ (hires?8:4)));
+      // Fetch : units of 8 CCK (1 word per bitplane in lowres, 2 in hires) from DDFSTRT.
+      // The last one is the first unit starting at DDFSTOP or after (but never after $D8).
+      if (horizontal_counter_ >= ddfstrt_)
+      {
+         const int unit_start = ddfstrt_ + ((horizontal_counter_ - ddfstrt_) & ~7);
+         fetch = unit_start < ddfstop_ + 8 && unit_start <= 0xD8;
+      }
+      else
+      {
+         fetch = false;
+      }
       return (horizontal_counter_ > (diwstrt_ & 0x7F) && horizontal_counter_ <= hstop);
    }
 

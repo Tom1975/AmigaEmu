@@ -40,22 +40,28 @@ void AMAddress::Init(unsigned int reg_number, Size size, IncrementType increment
          current_register_ = usp_;
       }
    }
-   //Init();
+   completed_ = false;
    address_to_write_ = *current_register_;
    address_to_read_ = *current_register_;
    offset_ = 0;
+}
+
+// Bytes added or removed : the stack pointer always stays even
+unsigned int AMAddress::Step() const
+{
+   switch (operand_size_)
+   {
+   case Byte: return (register_number_ == 7) ? 2 : 1;
+   case Word: return 2;
+   default: return 4;
+   }
 }
 
 void AMAddress::Init()
 {
    if (increment_ == DECREMENT_PRE)
    {
-      switch (operand_size_)
-      {
-      case Byte: *current_register_ -= 1; break;
-      case Word: *current_register_ -= 2; break;
-      case Long: *current_register_ -= 4; break;
-      }
+      *current_register_ -= Step();
    }
 
    address_to_write_ = *current_register_;
@@ -66,15 +72,12 @@ void AMAddress::Init()
 
 void AMAddress::Complete()
 {
-   if ( increment_ == INCREMENT_POST)
+   // Done once, as soon as the operand is no longer needed. Based on the address used :
+   // MOVEM (An)+ may have loaded An itself, the incremented address wins.
+   if ( increment_ == INCREMENT_POST && !completed_)
    {
-      switch (operand_size_)
-      {
-      case Byte: *current_register_ += 1; break;
-      case Word: *current_register_ += 2; break;
-      case Long: *current_register_ += 4; break;
-      }
-      address_to_write_ = *current_register_;
+      *current_register_ = address_to_read_ + Step();
+      completed_ = true;
    }
 }
 
@@ -84,9 +87,8 @@ void AMAddress::Increment(int nb_increment)
    size_read_ = 0;
    if (increment_ == INCREMENT_POST)
    {
-      *current_register_ += (sizeof(unsigned short))*size_to_read_;
-      address_to_write_ = *current_register_;;
-      address_to_read_ = *current_register_;;
+      address_to_read_ += (sizeof(unsigned short))*size_to_read_;
+      address_to_write_ = address_to_read_;
    }
    else
    {
@@ -212,119 +214,3 @@ unsigned short AMAddress::WriteNextWord(unsigned int& address_to_write)
 
    return input_ >> (written_input_ * 16);
 }
-
-//////////////////
-// Do somme math !
-void AMAddress::Add(AddressingMode* source, unsigned short& sr)
-{
-   switch (source->GetSize())
-   {
-   case Byte:
-      written_input_ = 1;
-      result_ += source->GetU8();
-      break;
-   case Word:
-      written_input_ = 1;
-      result_ += source->GetU16();
-      break;
-   case 2:
-      written_input_ = 2;
-      result_ += source->GetU32();
-      break;
-   }
-   input_ = result_;
-   address_to_write_ = *current_register_;
-}
-
-void AMAddress::Sub(AddressingMode* source, unsigned short& sr)
-{
-   unsigned int sm, dm, rm = 0;
-   sm = 0;
-   dm = result_;
-
-   unsigned int old_value = result_;
-   unsigned int mask = 0;
-   switch (source->GetSize())
-   {
-   case Byte:
-      sm = (unsigned char)source->GetU8();
-      rm = (unsigned char)dm - (unsigned char)sm;
-      break;
-   case Word:
-      sm = (unsigned short)source->GetU16();
-      rm = (unsigned short)dm - (unsigned short)sm;
-      break;
-   case 2:
-      written_input_ = 2;
-      sm = source->GetU32();
-      rm = dm - sm;
-      break;
-   }
-   input_ = rm;
-   address_to_write_ = *current_register_;
-
-   // flags 
-   ComputeFlagsSub(sr, sm, dm, rm, size_);
-}
-
-void AMAddress::Not(unsigned short& sr)
-{
-   switch (size_)
-   {
-   case Byte:
-      input_ = ~(GetU8());
-      break;
-   case Word:
-      input_ = ~(GetU16());
-      break;
-   case Long:
-      input_ = ~(GetU32());
-      break;
-   }
-   // todo : addflags
-   //input_ = ~(this->GetU32());
-   //ComputeFlagsNul(sr, input_, size_);
-}
-
-void AMAddress::Or(AddressingMode* source, unsigned short& sr)
-{
-   switch (size_)
-   {
-   case Byte:
-      input_ = source->GetU8() | (result_ & 0xFF);
-      break;
-   case Word:
-      input_ = source->GetU16() | (result_ & 0xFFFF);
-      break;
-   case Long:
-      input_ = source->GetU32() | (result_ );
-      break;
-   }
-}
-
-void AMAddress::Subq(unsigned char data, unsigned char size, unsigned short& sr)
-{
-   unsigned int old_value = result_;
-
-   switch (size_)
-   {
-   case Byte:
-      written_input_ = 1;
-      result_ -= data;
-      break;
-   case Word:
-      written_input_ = 1;
-      result_ -= data;
-      break;
-   case 2:
-      written_input_ = 2;
-      result_ -= data;
-      break;
-   }
-   input_ = result_;
-
-   address_to_write_ = *current_register_;
-
-   ComputeFlags(sr, old_value, result_, data);
-}
-

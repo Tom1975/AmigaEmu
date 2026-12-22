@@ -49,6 +49,9 @@ public:
 
    virtual void SyncWithSound();
 
+   virtual int GetQueuedBuffers();
+   virtual int GetTargetBuffers() { return TARGET_BUFFERS_; }
+
    // Play other sound
    void AddWav(int id, const unsigned char * buffer, unsigned int size);
    void PlayWav(int wav_registered);
@@ -62,8 +65,12 @@ protected:
 
    // Buffers to be filled
    static const unsigned int NB_BUFFERS_ = 25;
-   // Buffer size : 1000 sample ( 1 / 44,1 of a second)
-   static const unsigned int NB_SAMPLES_ = 882;
+   // Buffer size : 10 ms at 44.1 kHz
+   static const unsigned int NB_SAMPLES_ = 441;
+   // Buffers kept in the queue (80 ms) : it hides the irregularities of the emulation thread
+   static const unsigned int TARGET_BUFFERS_ = 8;
+
+   void Restart(ALuint first_buffer);
 
    OAWaveHDR wav_buffers_list_[NB_BUFFERS_];
    //std::vector<IWaveHDR*> list_to_play_;

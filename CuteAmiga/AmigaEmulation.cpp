@@ -1,14 +1,29 @@
 ﻿#include "AmigaEmulation.h"
 #include<QDebug>
 
-AmigaEmulation::AmigaEmulation(DisplayFrame* frame) : run_(false), frame_(frame)
+#ifdef _WIN32
+#include <windows.h>
+#include <timeapi.h>
+#pragma comment(lib, "winmm.lib")
+#endif
+
+namespace
+{
+   // The default granularity of a wait is 15.6 ms on Windows : ask for 1 ms while the emulation is running
+   class PreciseTimer
+   {
+   public:
+#ifdef _WIN32
+      PreciseTimer() { timeBeginPeriod(1); }
+      ~PreciseTimer() { timeEndPeriod(1); }
+#endif
+   };
+}
+
+AmigaEmulation::AmigaEmulation(DisplayFrame* frame) : running_(false), run_(false), frame_(frame)
 {
    motherboard_ = new Motherboard();
    breakpoint_handler_.Init(motherboard_);
-
-   time_computed_ = 0;
-
-   time_elapsed_ = std::chrono::steady_clock::now();
 }
 
 AmigaEmulation::~AmigaEmulation()
@@ -82,29 +97,22 @@ void AmigaEmulation::ActionRun()
    
 }
 
-void AmigaEmulation::HandleSyncro(int runtime)
+// Wait until the real machine would have run as many color clocks
+void AmigaEmulation::Synchronize(uint64_t cck)
 {
-   // rutime tick at ?? mhz => value increased in ms.
-   time_computed_ += runtime / (28000/8);
-
-   std::chrono::time_point<std::chrono::steady_clock> time_elapsed_end = std::chrono::steady_clock::now();
-
-   std::chrono::milliseconds real_time = std::chrono::duration_cast<std::chrono::milliseconds> (time_elapsed_end - time_elapsed_);
-   std::chrono::milliseconds base_realtime = real_time;
-
-   if (std::chrono::milliseconds(time_computed_) > real_time)
+   if (cck == 0 || current_function_ == &AmigaEmulation::RunIdle)
    {
-      std::this_thread::sleep_for(std::chrono::microseconds((std::chrono::milliseconds(time_computed_) - real_time)));
+      // Stopped in the debugger : this time does not count
+      running_ = false;
+      speed_control_.Restart();
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      return;
    }
-
-   if (base_realtime.count() != 0)
-   {
-      speed_percent_ = (unsigned int)(time_computed_ * 100 / base_realtime.count());
-   }
-   else
-   {
-      speed_percent_ = 1000;
-   }
+   running_ = true;
+   const int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+   const int64_t wait = speed_control_.Advance(cck, now);
+   if (wait > 0)
+      std::this_thread::sleep_for(std::chrono::nanoseconds(wait));
 }
 
 void AmigaEmulation::ActionBreak ()
@@ -119,6 +127,7 @@ void AmigaEmulation::ActionReset()
 
 void AmigaEmulation::MainLoop()
 {
+   PreciseTimer precise_timer;
    motherboard_->Reset();
    run_ = true;
    // Main loop : Until a QUIT command is sent
@@ -136,6 +145,7 @@ void AmigaEmulation::MainLoop()
       }
 
       // 
+      const uint64_t cck_before = motherboard_->GetCckCount();
       if ((this->*current_function_)() == 0)
       {
          // Set function to "idle"
@@ -148,23 +158,22 @@ void AmigaEmulation::MainLoop()
          }
 
       }
-      HandleSyncro(50000);
-      //std::this_thread::sleep_for(std::chrono::microseconds(10));
+      Synchronize(motherboard_->GetCckCount() - cck_before);
    }
 }
 
 unsigned int AmigaEmulation::RunRun()
 {
-   for (int i = 0; i < 50000; i++)
+   for (unsigned int i = 0; i < SLICE_CCK; i++)
       motherboard_->Tick ();
-
 
    return 1;
 }
 
 unsigned int AmigaEmulation::RunDebug()
 {
-   for (int i = 0; i < 50000 ; i++)
+   const uint64_t end = motherboard_->GetCckCount() + SLICE_CCK;
+   while (motherboard_->GetCckCount() < end)
    {
       do
       {
@@ -204,7 +213,27 @@ unsigned int AmigaEmulation::RunBreak()
 
 void AmigaEmulation::Reset()
 {
-   action_list_.push_back(std::bind(&AmigaEmulation::ActionReset, this));   
+   PushAction(std::bind(&AmigaEmulation::ActionReset, this));
+}
+
+void AmigaEmulation::SetSpeed(int percent)
+{
+   PushAction([this, percent]()
+   {
+      speed_control_.SetSpeed(percent);
+      motherboard_->GetSoundMixer()->SetSpeed(speed_control_.GetSpeed());
+   });
+}
+
+void AmigaEmulation::RecordSound(const std::string& path)
+{
+   PushAction([this, path]()
+   {
+      if (path.empty())
+         motherboard_->GetSoundMixer()->StopWav();
+      else if (!motherboard_->GetSoundMixer()->StartWav(path))
+         fprintf(stderr, "Cannot create %s\n", path.c_str());
+   });
 }
 
 void AmigaEmulation::Break()

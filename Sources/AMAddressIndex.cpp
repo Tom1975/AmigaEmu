@@ -40,10 +40,9 @@ void AMAddressIndex::Init(unsigned int reg_number, unsigned int size)
 
 void AMAddressIndex::Increment(int nb_increment)
 {
-   // Reinit the size read
-   size_read_ = 0;
-   // remove this
+   // MOVEM : go after the words already read
    address_to_read_ += (sizeof(unsigned short))*size_read_;
+   size_read_ = 0;
 }
 
 void AMAddressIndex::Decrement(int nb_increment)
@@ -107,6 +106,8 @@ void AMAddressIndex::AddWord(unsigned short value)
       //if (size_ == 2) scale = 4;
       
       int index_register = ((M == 1 ? address_registers_ : data_registers_)[reg_num]);
+      if (M == 1 && reg_num == 7)
+         index_register = (*sr_ & 0x2000) ? *ssp_ : *usp_;
       if ((value >> 11) & 1)
       {
          index_register = (int)index_register;
@@ -159,52 +160,3 @@ unsigned short AMAddressIndex::WriteNextWord(unsigned int& address_to_write)
    address_to_read_ += 2;
    return input_ >> (written_input_ * 16);
 }
-
-//////////////////
-// Do somme math !
-void AMAddressIndex::Add(AddressingMode* source, unsigned short& sr)
-{
-   // todo
-   input_ = this->GetU32() + source->GetU32();
-}
-
-void AMAddressIndex::Sub(AddressingMode* source, unsigned short& sr)
-{
-   // todo
-   input_ = this->GetU32() - source->GetU32();
-}
-
-void AMAddressIndex::Or(AddressingMode* source, unsigned short& sr)
-{
-   switch (size_)
-   {
-   case Byte:
-      input_ = source->GetU8() | (result_ & 0xFF);
-      break;
-   case Word:
-      input_ = source->GetU16() | (result_ & 0xFFFF);
-      break;
-   case Long:
-      input_ = source->GetU32() | (result_ );
-      break;
-   }
-}
-
-void AMAddressIndex::Not(unsigned short& sr)
-{
-   input_ = ~(this->GetU32());
-   ComputeFlagsNul(sr, input_, size_);
-}
-
-void AMAddressIndex::Subq(unsigned char data, unsigned char size, unsigned short& sr)
-{
-   unsigned int new_value;
-   unsigned int old_value;
-
-   old_value = result_;
-   result_ -= data;
-   new_value = result_;
-
-   ComputeFlags(sr, old_value, new_value, data);
-}
-

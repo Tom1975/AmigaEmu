@@ -7,6 +7,7 @@
 
 #include "gtest/gtest.h"
 #include "Disk.h"
+#include "TestEngineCpu.h"
 
 namespace
 {
@@ -122,5 +123,43 @@ TEST(Disk, ADF_MFM_Encoding)
                << "MFM violation at bit " << i;
          }
       }
+   }
+}
+
+// The disk turns while the motor is on, even when nothing is read : one index pulse per turn (300 rpm), latched by CIA-B
+TEST(Disk, IndexPulse)
+{
+   TestEngineCpu engine;
+   const unsigned char loop[] = { 0x60, 0xFE };     // BRA.S *
+   engine.RunOpcode(loop, sizeof(loop), 1);
+   Motherboard* motherboard = engine.GetMotherboard();
+   std::vector<unsigned char> adf(kAdfSize);
+   Disk* disk = new Disk;
+   ASSERT_TRUE(disk->LoadADF(adf.data(), adf.size()));
+   motherboard->GetDiskController()->GetDiskDrive(0)->InsertDisk(disk);
+   CIA8520* cia = motherboard->GetCiaB();
+
+   auto cck_until_index = [&]() -> int
+   {
+      for (int i = 0; i < 1500000; i++)
+      {
+         motherboard->Tick();
+         if ((i & 63) == 0 && (cia->In(0xD) & 0x10)) return i;
+      }
+      return -1;
+   };
+   cia->Out(3, 0xFF);        // Port B in output
+   cia->Out(1, 0xFF);        // Motor off, nothing selected
+   ASSERT_EQ(cck_until_index(), -1);
+
+   cia->Out(1, 0x7F);        // Motor on
+   cia->Out(1, 0x77);        // DF0 selected
+   ASSERT_NE(cck_until_index(), -1);
+   for (int turn = 0; turn < 3; turn++)
+   {
+      // 200 ms = 709379 CCK
+      const int duration = cck_until_index();
+      ASSERT_GT(duration, 709379 * 97 / 100);
+      ASSERT_LT(duration, 709379 * 103 / 100);
    }
 }

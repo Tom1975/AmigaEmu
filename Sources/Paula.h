@@ -3,7 +3,7 @@
 #include "DMAControl.h"
 #include "DiskController.h"
 #include "SoundMixer.h"
-#include "ISound.h"
+#include "PaulaAudio.h"
 class Bus;
 
 
@@ -26,12 +26,14 @@ public:
 
    // Audio
    void SetAudioChannelLocation(int channel, unsigned short address, bool low);
-   void SetAudioChannelLength(int channel, unsigned short data) { channels_[channel].init_length = data; }
-   void SetAudioChannelVolume(int channel, unsigned short data) { channels_[channel].init_volume = data; }
-   void SetAudioChannelPeriod(int channel, unsigned short data) { channels_[channel].init_period = data; }
-   void SetAudioChannelData(int channel, unsigned short data) { channels_[channel].data = data; }
+   void SetAudioChannelLength(int channel, unsigned short data) { audio_.SetLength(channel, data); }
+   void SetAudioChannelVolume(int channel, unsigned short data) { audio_.SetVolume(channel, data); }
+   void SetAudioChannelPeriod(int channel, unsigned short data) { audio_.SetPeriod(channel, data); }
+   void SetAudioChannelData(int channel, unsigned short data);
+   // DMA : requests are sent once per line, then each channel has its own slot
+   void DmaAudioLineStart() { audio_.LatchDmaRequests(); }
    bool DmaAudioTick(unsigned int audio_channel);
-   void DmaAudioSampleOver();
+   const PaulaAudio& GetAudio() const { return audio_; }
 
    // Disk
    bool DmaDiskTick();
@@ -84,27 +86,10 @@ protected:
    
    ////////////////////////////////
    // Audio
-   class AudioChannel
-   {
-   public:
-      AudioChannel();
-      unsigned int init_address_location;
-      unsigned int address_location;
-      unsigned short init_length;
-      unsigned short length;
-      unsigned short init_period;
-      unsigned short period;
-      unsigned short init_volume;
-      unsigned short volume;
-      unsigned short init_data;
+   unsigned int GetAudioDma() const { return (dma_control_->dmacon_ & 0x200) ? (dma_control_->dmacon_ & 0xF) : 0; }
 
-      unsigned short data;
-
-      bool dmarunning_;
-   };
-   AudioChannel channels_[4];
+   PaulaAudio audio_;
    SoundMixer *sound_mixer_;
-   SoundSource sound_source_;
 
    ////////////////////////////////
    // Disk
@@ -126,43 +111,4 @@ protected:
    unsigned char shift_data_sync_;
    bool sync_ok_;
    unsigned int dsk_dma_pt_;
-   
-   ////////////////////////////////
-   // Audio state machine
-   struct AudioStateMachine
-   {
-      AudioStateMachine();
-      void Init (int channel, Paula* paula);
-      
-      void AUDxDAT(unsigned short data);
-
-      // Audio Tick
-      void Tick();
-
-      // External Action
-      
-      // state 
-      unsigned char current_state_:3;
-
-      // Inner vaalues
-      Paula* paula_;
-      int channel_;
-      unsigned short audxon_;
-      unsigned short audxdat_;
-      bool audxdatwaiting_;
-
-      // period counter
-      unsigned short period_counter_;
-
-      // output data
-      unsigned char sound_;
-
-   };
-   friend AudioStateMachine;
-
-   AudioStateMachine audio_[4];
-
-   // Sound sampling
-   double counter_;
-   
 };

@@ -79,21 +79,3 @@ unsigned short AMPc::WriteNextWord(unsigned int& address_to_write)
    // Nothing to do : Write is done in WriteInput...
    return 0;
 }
-
-//////////////////
-// Do somme math !
-void AMPc::Add(AddressingMode* source, unsigned short& sr)
-{
-}
-
-void AMPc::Sub(AddressingMode* source, unsigned short& sr)
-{
-}
-
-void AMPc::Not(unsigned short& sr)
-{
-}
-
-void AMPc::Subq(unsigned char data, unsigned char size, unsigned short& sr)
-{
-}

@@ -4,7 +4,7 @@
 
 Bitplanes::Bitplanes() : bplcon0_(0), bplcon1_(0), bplcon2_(0), bpl1mod_(0), bpl2mod_(0), bplxpt_{},
    in_windows_(false), motherboard_(nullptr), nb_bitplanes_(0), dmacon_(nullptr),
-   bitplane_fetch_(false), bitplane_fetch_count_(0)
+   bitplane_fetch_(false), bitplane_fetch_count_(0), modulo_pending_(false)
 {
    Reset();
 }
@@ -19,6 +19,7 @@ void Bitplanes::Reset()
    in_windows_ = false;
    bitplane_fetch_ = false;
    bitplane_fetch_count_ = 0;
+   modulo_pending_ = false;
 }
 
 //////////////////////////////////////////////
@@ -38,9 +39,16 @@ void Bitplanes::Tick()
 
 void Bitplanes::NewLine()
 {
+   // DMA stopped before the end of the line
+   AddModulo();
+}
+
+void Bitplanes::AddModulo()
+{
+   if (!modulo_pending_) return;
+   modulo_pending_ = false;
    for (int i = 0; i < nb_bitplanes_; i++)
    {
-      // todo : handle even/odd planes
       bplxpt_[i] += (i&1)?(short)bpl2mod_: (short)bpl1mod_;
    }
 }
@@ -56,6 +64,8 @@ bool Bitplanes::DmaTick(unsigned int dmatick)
       {
          display = motherboard_->GetAgnus()->WithinWindow(bplcon0_ & 0x8000, bitplane_fetch_);
          bitplane_fetch_count_ = 0;
+         if (!bitplane_fetch_)
+            AddModulo();
       }
          
 
@@ -151,6 +161,7 @@ bool Bitplanes::DmaTick(unsigned int dmatick)
             else
                motherboard_->GetDenise()->DisplayWordBkg();
             bplxpt_[bitplane] += 2;
+            modulo_pending_ = true;
          }
       }
       else

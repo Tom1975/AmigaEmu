@@ -34,11 +34,11 @@ CIA8520::~CIA8520()
 void CIA8520::Reset()
 {
    pra_ = prb_ = ddra_ = ddrb_ = 0;
-   timer_a_ = timer_b_ = 0;
+   timer_a_ = timer_b_ = 0xFFFF;
    event_ = 0;
    sdr_ = icr_ = cra_ = crb_ = 0;
    icr_mask_ = 0;
-   timer_b_latch_ = timer_a_latch_ = 0xFF;
+   timer_b_latch_ = timer_a_latch_ = 0xFFFF;
    sdr_shift_size_ = 0;
    sp_ = false;
    flag_ = false;
@@ -48,7 +48,7 @@ void CIA8520::Tod()
 {
    if (tod_counter_on_)
    {
-      event_++;
+      event_ = (event_ + 1) & 0xFFFFFF;
       if (event_ == alarm_)
       {
          icr_ |= ALARM;
@@ -61,72 +61,45 @@ void CIA8520::Tod()
    }
 }
 
+void CIA8520::SetInterrupt(unsigned char source)
+{
+   icr_ |= source;
+   if (icr_mask_ & source)
+   {
+      icr_ |= IR;
+      motherboard_->GetPaula()->Int(intreq_);
+   }
+}
+
+// One count. On underflow, the timer is reloaded from its latch : the period is (latch + 1).
+// Returns true on underflow
+bool CIA8520::CountDown(unsigned short& timer, unsigned short latch, unsigned char& control, unsigned char source)
+{
+   if (timer != 0)
+   {
+      timer--;
+      return false;
+   }
+   timer = latch;
+   if (control & RUNMODE)
+      control &= ~START;
+   SetInterrupt(source);
+   return true;
+}
+
+// E clock (709 kHz)
 void CIA8520::Tick()
 {
-   // decrement counter ?
-   if (cra_ & START)
-   {
-      if ((cra_ & INMODE )== 0)
-      {
-         timer_a_--;
-      }
-      else
-      {
-         int dbg = 1;
-      }
-      if (timer_a_ == 0xFFFF)
-      {
-         if (cra_ & RUNMODE)
-            cra_ &= ~START;
-         icr_ |= TA;
-         if (icr_mask_ & TA)
-         {
-            icr_ |= IR;
-            motherboard_->GetPaula()->Int(intreq_);
-         }
-         if ((crb_ & 0x40) == 0x40)
-         {
-            timer_b_--;
-            if (timer_b_ == 0xFFFF)
-            {
-               if (crb_ & RUNMODE)
-                  crb_ &= ~START;
-
-               icr_ |= TB;
-               if (icr_mask_ & TB)
-               {
-                  icr_ |= IR;
-                  motherboard_->GetPaula()->Int(intreq_);
-               }
-            }
-         }
-
-      }
-   }
+   bool timer_a_underflow = false;
+   if ((cra_ & START) && (cra_ & INMODE) == 0)
+      timer_a_underflow = CountDown(timer_a_, timer_a_latch_, cra_, TA);
 
    if (crb_ & START)
    {
-      if ((crb_ & INMODE_B) == 0)
-      {
-         timer_b_--;
-      }
-      else
-      {
-         int dbg = 1;
-      }
-
-      if (timer_b_ == 0xFFFF)
-      {
-         if (crb_ & RUNMODE)
-            crb_ &= ~START;
-
-         icr_ |= TB;
-         if (icr_mask_ & TB)
-         {
-            icr_ |= IR;
-            motherboard_->GetPaula()->Int(intreq_);
-         }
-      }
+      // Timer B counts : E clock (00), CNT (01, not connected), timer A underflows (10, or 11 when CNT is high)
+      const unsigned char mode = crb_ & INMODE_B;
+      if (mode == 0 || ((mode & 0x40) && timer_a_underflow))
+         CountDown(timer_b_, timer_b_latch_, crb_, TB);
    }
 }
 
@@ -202,18 +175,20 @@ void CIA8520::Out(unsigned char addr, unsigned char data)
    {
    case 0:
       // 
-      pra_ = data & ddra_ ;
-      motherboard_->WriteCiaPort(this, true, pra_, ddra_);
+      pra_ = data;
+      motherboard_->WriteCiaPort(this, true, GetPA(), ddra_);
       break;
    case 1:
-      prb_ = data & ddrb_;
-      motherboard_->WriteCiaPort(this, false, prb_, ddrb_);
+      prb_ = data;
+      motherboard_->WriteCiaPort(this, false, GetPB(), ddrb_);
       break;
    case 2:
       ddra_ = data;
+      motherboard_->WriteCiaPort(this, true, GetPA(), ddra_);
       break;
    case 3:
       ddrb_ = data;
+      motherboard_->WriteCiaPort(this, false, GetPB(), ddrb_);
       break;
    case 4:
       timer_a_latch_ &= ~0xFF;
@@ -224,6 +199,11 @@ void CIA8520::Out(unsigned char addr, unsigned char data)
       timer_a_latch_ |= (data<<8);
       // if stopped : reload the timer
       if ((cra_&START) == 0)
+      {
+         timer_a_ = timer_a_latch_;
+      }
+      // One-shot mode : this write also starts the timer
+      if (cra_ & RUNMODE)
       {
          timer_a_ = timer_a_latch_;
          cra_ |= START;
@@ -238,6 +218,11 @@ void CIA8520::Out(unsigned char addr, unsigned char data)
       timer_b_latch_ &= ~0xFF00;
       timer_b_latch_ |= (data << 8);
       if ((crb_&START) == 0)
+      {
+         timer_b_ = timer_b_latch_;
+      }
+      // One-shot mode : this write also starts the timer
+      if (crb_ & RUNMODE)
       {
          timer_b_ = timer_b_latch_;
          crb_ |= START;
@@ -345,23 +330,12 @@ void CIA8520::Sp(bool set)
    sp_ = set;
 }
 
+// FLG pin (disk index on CIA-B). The falling edge is latched in ICR until ICR is read, releasing the pin has no effect.
 void CIA8520::Flag(bool set)
 {
+   if (set && !flag_)
+      SetInterrupt(FLAG);
    flag_ = set;
-   if (flag_)
-   {
-      icr_ |= FLAG;
-      if (icr_mask_ & FLAG)
-      {
-         icr_ |= IR;
-         motherboard_->GetPaula()->Int(intreq_);
-      }
-   }
-   else
-   {
-      icr_ &= ~FLAG;
-   }
-
 }
 
 void CIA8520::Cnt(bool set)
