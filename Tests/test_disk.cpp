@@ -1,0 +1,126 @@
+// ADF -> MFM track encoding.
+// Decodes the generated bitstream the same way trackdisk.device does, and checks
+// every AmigaDOS sector field (sync, info, checksums, data).
+
+#include <cstdint>
+#include <vector>
+
+#include "gtest/gtest.h"
+#include "Disk.h"
+
+namespace
+{
+   const size_t kAdfSize = 80 * 2 * 11 * 512;
+
+   // Read 32 MFM bits starting at bit 'pos' of a bitstream (1 bit per byte)
+   uint32_t ReadMfmLong(const Track& track, size_t pos)
+   {
+      uint32_t value = 0;
+      for (size_t i = 0; i < 32; i++)
+      {
+         value = (value << 1) | (track.bitstream_[(pos + i) % track.size_] & 1);
+      }
+      return value;
+   }
+
+   uint16_t ReadMfmWord(const Track& track, size_t pos)
+   {
+      return static_cast<uint16_t>(ReadMfmLong(track, pos) >> 16);
+   }
+
+   uint32_t DecodeOddEven(uint32_t odd, uint32_t even)
+   {
+      return ((odd & 0x55555555) << 1) | (even & 0x55555555);
+   }
+
+   // Find each sector start (bit position just after the 0x4489 0x4489 sync)
+   std::vector<size_t> FindSectors(const Track& track)
+   {
+      std::vector<size_t> sectors;
+      for (size_t pos = 0; pos + 32 < track.size_; pos++)
+      {
+         if (ReadMfmLong(track, pos) == 0x44894489)
+         {
+            sectors.push_back(pos + 32);
+            pos += 32;
+         }
+      }
+      return sectors;
+   }
+
+   unsigned char PatternByte(size_t offset)
+   {
+      return static_cast<unsigned char>((offset * 7) ^ (offset >> 9));
+   }
+}
+
+TEST(Disk, ADF_MFM_Encoding)
+{
+   std::vector<unsigned char> adf(kAdfSize);
+   for (size_t i = 0; i < adf.size(); i++)
+      adf[i] = PatternByte(i);
+
+   Disk disk;
+   ASSERT_TRUE(disk.LoadADF(adf.data(), adf.size()));
+   ASSERT_EQ(disk.nb_sides_, 2u);
+
+   // Track 0 (cylinder 0, head 0) and track 81 (cylinder 40, head 1)
+   const struct { unsigned int cylinder; unsigned int head; } cases[] = { {0, 0}, {40, 1} };
+   for (const auto& c : cases)
+   {
+      const unsigned int track_number = c.cylinder * 2 + c.head;
+      const Track& track = disk.side_[c.head].track_[c.cylinder];
+      ASSERT_NE(track.bitstream_, nullptr);
+
+      std::vector<size_t> sectors = FindSectors(track);
+      ASSERT_EQ(sectors.size(), 11u) << "track " << track_number;
+
+      for (size_t s = 0; s < sectors.size(); s++)
+      {
+         size_t p = sectors[s];
+
+         // Info : format 0xFF, track, sector, sectors until gap
+         const uint32_t info = DecodeOddEven(ReadMfmLong(track, p), ReadMfmLong(track, p + 32));
+         EXPECT_EQ(info >> 24, 0xFFu);
+         EXPECT_EQ((info >> 16) & 0xFF, track_number);
+         const unsigned int sector = (info >> 8) & 0xFF;
+         EXPECT_EQ(sector, s);
+         EXPECT_EQ(info & 0xFF, 11 - s);
+
+         // Header checksum : XOR of the 10 MFM longs of info + label
+         uint32_t header_sum = 0;
+         for (size_t i = 0; i < 10; i++)
+            header_sum ^= ReadMfmLong(track, p + i * 32);
+         header_sum &= 0x55555555;
+         const uint32_t header_check = DecodeOddEven(ReadMfmLong(track, p + 10 * 32), ReadMfmLong(track, p + 11 * 32));
+         EXPECT_EQ(header_check, header_sum) << "header checksum, track " << track_number << " sector " << s;
+
+         // Data : 128 odd longs then 128 even longs
+         const size_t data_pos = p + 14 * 32;
+         uint32_t data_sum = 0;
+         for (size_t i = 0; i < 256; i++)
+            data_sum ^= ReadMfmLong(track, data_pos + i * 32);
+         data_sum &= 0x55555555;
+         const uint32_t data_check = DecodeOddEven(ReadMfmLong(track, p + 12 * 32), ReadMfmLong(track, p + 13 * 32));
+         EXPECT_EQ(data_check, data_sum) << "data checksum, track " << track_number << " sector " << s;
+
+         const size_t adf_offset = (track_number * 11 + sector) * 512;
+         for (size_t i = 0; i < 128; i++)
+         {
+            const uint32_t value = DecodeOddEven(ReadMfmLong(track, data_pos + i * 32), ReadMfmLong(track, data_pos + (128 + i) * 32));
+            for (size_t b = 0; b < 4; b++)
+            {
+               ASSERT_EQ((value >> (24 - b * 8)) & 0xFF, PatternByte(adf_offset + i * 4 + b))
+                  << "track " << track_number << " sector " << s << " byte " << i * 4 + b;
+            }
+         }
+
+         // MFM rule : no two consecutive 1 bits after the sync
+         for (size_t i = p; i < data_pos + 256 * 32; i++)
+         {
+            ASSERT_FALSE(track.bitstream_[i % track.size_] && track.bitstream_[(i + 1) % track.size_])
+               << "MFM violation at bit " << i;
+         }
+      }
+   }
+}

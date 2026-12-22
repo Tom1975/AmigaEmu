@@ -2,7 +2,7 @@
 
 #define LOG(...) if (logger_)logger_->Log(ILogger::Severity::SEV_DEBUG, __VA_ARGS__);
 
-DiskController::DiskController() : identification_(0xFFFFFFFF), identification_index_(0), chng_(true), sel_0_(false), sel_1_(false), sel_2_(false), sel_3_(false), logger_(nullptr)
+DiskController::DiskController() : identification_(0xFFFFFFFF), identification_index_(0), chng_(true), mtr_(false), step_(false), sel_0_(false), sel_1_(false), sel_2_(false), sel_3_(false), logger_(nullptr)
 , cia_(nullptr)
 {
    Reset();

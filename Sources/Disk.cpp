@@ -153,7 +153,7 @@ int Disk::AddByteToTrack(unsigned char* track, unsigned int index, unsigned char
    return index;
 }
 
-int Disk::AddLongToTrackOddEven(unsigned char* track, unsigned int index, unsigned long *data, size_t nb_data)
+int Disk::AddLongToTrackOddEven(unsigned char* track, unsigned int index, uint32_t *data, size_t nb_data)
 {
    if (track == nullptr)
       return index + 64;
@@ -251,8 +251,9 @@ size_t Disk::AddCylinderFromSectorList(Track* track, unsigned char track_number,
    size_t stream_in = track_number * 11 * 512;
    for (size_t s = 0; s < nb_sectors; s++)
    {
-      // SYNC bits : 0xAAAAAAAA
-      stream_index = AddMFMByteToTrack(track->bitstream_, stream_index, 0xAAAA);
+      // SYNC bits : 0xAAAAAAAA (0x2AAA first if the previous bit is a 1, to keep a valid MFM clock)
+      const bool previous_one = (stream_index > 0 && track->bitstream_[stream_index - 1] != 0);
+      stream_index = AddMFMByteToTrack(track->bitstream_, stream_index, previous_one ? 0x2AAA : 0xAAAA);
       stream_index = AddMFMByteToTrack(track->bitstream_, stream_index, 0xAAAA);
       // SYNC Word : 0x4489 0x4489
       stream_index = AddMFMByteToTrack(track->bitstream_, stream_index, 0x4489);
@@ -260,19 +261,19 @@ size_t Disk::AddCylinderFromSectorList(Track* track, unsigned char track_number,
 
       // HEADER : 
       int stream_header = stream_index;
-      unsigned long header_info = 0xFF000000 | (track_number << 16) | ((s & 0xFF) << 8) | ((nb_sectors - s) & 0xFF);
-      stream_index = AddOddEven<unsigned long>(track->bitstream_, stream_index, &header_info, 1);
+      uint32_t header_info = 0xFF000000 | (track_number << 16) | ((s & 0xFF) << 8) | ((nb_sectors - s) & 0xFF);
+      stream_index = AddOddEven<uint32_t>(track->bitstream_, stream_index, &header_info, 1);
 
       // Label
-      unsigned long label[] = { 0x0, 0x0 , 0x0 , 0x0 };
-      stream_index = AddOddEven<unsigned long>(track->bitstream_, stream_index, label, 4);
+      uint32_t label[] = { 0x0, 0x0 , 0x0 , 0x0 };
+      stream_index = AddOddEven<uint32_t>(track->bitstream_, stream_index, label, 4);
 
       // Checksum
-      unsigned long checksum = 0;
+      uint32_t checksum = 0;
 
       for (size_t i = 0; i < 10; i++) 
       {
-         unsigned long value = 0;
+         uint32_t value = 0;
          for (int b = 0; b < 32; b++)
          {
             value <<= 1;
@@ -281,12 +282,12 @@ size_t Disk::AddCylinderFromSectorList(Track* track, unsigned char track_number,
          checksum ^= value;
       }
       checksum &= 0x55555555;
-      stream_index = AddOddEven<unsigned long>(track->bitstream_, stream_index, &checksum, 1);
+      stream_index = AddOddEven<uint32_t>(track->bitstream_, stream_index, &checksum, 1);
 
       // Data checksum
       size_t data_checksum_index = stream_index;
       checksum = 0;
-      stream_index = AddOddEven<unsigned long>(track->bitstream_, stream_index, &checksum, 1);
+      stream_index = AddOddEven<uint32_t>(track->bitstream_, stream_index, &checksum, 1);
 
       // Data
       stream_header = stream_index;
@@ -308,7 +309,7 @@ size_t Disk::AddCylinderFromSectorList(Track* track, unsigned char track_number,
       checksum &= 0x55555555;
       
 
-      AddOddEven<unsigned long>(track->bitstream_, data_checksum_index, &checksum, 1);
+      AddOddEven<uint32_t>(track->bitstream_, data_checksum_index, &checksum, 1);
 
       // Check clock bit of first data bit (depending on checksum !)
       /*if (track->bitstream_[stream_header + 1] == 1)
