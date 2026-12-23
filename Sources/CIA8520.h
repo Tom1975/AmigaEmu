@@ -54,8 +54,13 @@ protected:
 
    // Serial handling
    unsigned char sdr_;
+   unsigned char shift_register_;   // input : SDR is loaded from it after 8 bits
    size_t sdr_shift_size_;
    bool sp_;
+   bool cnt_;
+   // Output mode : half bits still to shift out (2 timer A underflows per bit), and SDR written meanwhile
+   unsigned int sdr_out_half_bits_;
+   bool sdr_out_pending_;
    bool flag_;
    Keyboard* keyboard_;
 

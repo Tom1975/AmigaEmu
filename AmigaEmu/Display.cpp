@@ -41,6 +41,8 @@ void Display::VSync()
       last_frame_ = back_buffer_;
       frame_limit_reached_ = true;
    }
+   if (vsync_callback_)
+      vsync_callback_(frame);
 
    Init();
 }
@@ -75,7 +77,17 @@ bool Display::SaveLastFrame(const std::string& path)
 {
    if (!frame_limit_reached_)
       return false;
-   SDL_Surface* surface = SDL_CreateSurfaceFrom(WIDTH, HEIGHT, SDL_PIXELFORMAT_XRGB8888, last_frame_.data(), WIDTH * sizeof(unsigned int));
+   return SavePng(last_frame_, path);
+}
+
+bool Display::SaveCurrentFrame(const std::string& path)
+{
+   return SavePng(back_buffer_, path);
+}
+
+bool Display::SavePng(const std::vector<unsigned int>& pixels, const std::string& path)
+{
+   SDL_Surface* surface = SDL_CreateSurfaceFrom(WIDTH, HEIGHT, SDL_PIXELFORMAT_XRGB8888, const_cast<unsigned int*>(pixels.data()), WIDTH * sizeof(unsigned int));
    if (surface == nullptr)
       return false;
    const bool ok = SDL_SavePNG(surface, path.c_str());

@@ -40,7 +40,11 @@ void CIA8520::Reset()
    icr_mask_ = 0;
    timer_b_latch_ = timer_a_latch_ = 0xFFFF;
    sdr_shift_size_ = 0;
-   sp_ = false;
+   shift_register_ = 0;
+   sp_ = true;
+   cnt_ = true;
+   sdr_out_half_bits_ = 0;
+   sdr_out_pending_ = false;
    flag_ = false;
 }
 
@@ -94,6 +98,20 @@ void CIA8520::Tick()
    if ((cra_ & START) && (cra_ & INMODE) == 0)
       timer_a_underflow = CountDown(timer_a_, timer_a_latch_, cra_, TA);
 
+   // Serial port in output mode : one bit every two timer A underflows
+   if (timer_a_underflow && (cra_ & SPMODE) && sdr_out_half_bits_ > 0)
+   {
+      if (--sdr_out_half_bits_ == 0)
+      {
+         SetInterrupt(SP);
+         if (sdr_out_pending_)
+         {
+            sdr_out_pending_ = false;
+            sdr_out_half_bits_ = 16;
+         }
+      }
+   }
+
    if (crb_ & START)
    {
       // Timer B counts : E clock (00), CNT (01, not connected), timer A underflows (10, or 11 when CNT is high)
@@ -134,13 +152,7 @@ unsigned char CIA8520::In(unsigned char addr)
       // Not connected
       break;
    case 0xC:
-      // sdr : todo
-      if (keyboard_ != nullptr /*&& ((cra_ & 0x40) == 0x00)*/) // output mode ?
-      {
-         keyboard_->Handshake();
-      }
       return sdr_;
-      break;
    case 0xD:
    {
       unsigned char tmp_icr = icr_;
@@ -269,10 +281,13 @@ void CIA8520::Out(unsigned char addr, unsigned char data)
       break;
    case 0xC:
       sdr_ = data;
-      // transmit to keyboard (if any)
-      if (keyboard_ != nullptr && ((cra_ & 0x40)==0x40)) // output mode ?
+      // Output mode : shifted out on timer A underflows
+      if (cra_ & SPMODE)
       {
-         keyboard_->SendData(sdr_);
+         if (sdr_out_half_bits_ == 0)
+            sdr_out_half_bits_ = 16;
+         else
+            sdr_out_pending_ = true;
       }
       break;
    case 0xD:
@@ -296,9 +311,22 @@ void CIA8520::Out(unsigned char addr, unsigned char data)
       
       break;
    case 0xE:
+   {
+      const unsigned char old_mode = cra_ & SPMODE;
       cra_ = data;
       HandleControlRegister(0);
+      if ((cra_ & SPMODE) != old_mode)
+      {
+         // Serial direction changed : the shift register starts again
+         sdr_shift_size_ = 0;
+         sdr_out_half_bits_ = 0;
+         sdr_out_pending_ = false;
+         // Output mode drives the KDAT line low : this is the keyboard handshake
+         if (keyboard_ != nullptr)
+            keyboard_->SetDataLineLow((cra_ & SPMODE) != 0);
+      }
       break;
+   }
    case 0xF:
       crb_ = data;
       HandleControlRegister(1);
@@ -338,21 +366,19 @@ void CIA8520::Flag(bool set)
    flag_ = set;
 }
 
+// CNT pin : in input mode, SP is shifted in on the rising edge. SDR is loaded and the SP interrupt
+// raised after 8 bits
 void CIA8520::Cnt(bool set)
 {
-   // Clock : add the current sp to sdr
-   sdr_ <<= 1;
-   sdr_ |= (sp_) ? 1 : 0;
+   const bool rising = set && !cnt_;
+   cnt_ = set;
+   if (!rising || (cra_ & SPMODE))
+      return;
+   shift_register_ = static_cast<unsigned char>((shift_register_ << 1) | (sp_ ? 1 : 0));
    if (++sdr_shift_size_ == 8)
    {
       sdr_shift_size_ = 0;
-      // Int
-      icr_ |= SP;
-      if (icr_mask_ & SP)
-      {
-         icr_ |= IR;
-         motherboard_->GetPaula()->Int(intreq_);
-      }
-      
+      sdr_ = shift_register_;
+      SetInterrupt(SP);
    }
 }

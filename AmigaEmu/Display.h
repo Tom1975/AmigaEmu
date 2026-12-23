@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -35,6 +36,12 @@ public:
    // Save the frame kept at the frame limit (png)
    bool SaveLastFrame(const std::string& path);
 
+   // Called by the emulation thread at each VSync, with the number of the frame just completed.
+   // Set it before the emulation starts
+   void SetVSyncCallback(std::function<void(unsigned int)> callback) { vsync_callback_ = std::move(callback); }
+   // Save the frame just completed (png). Only from the VSync callback
+   bool SaveCurrentFrame(const std::string& path);
+
 private:
    void Init();
 
@@ -54,4 +61,7 @@ private:
    std::atomic<unsigned int> frame_limit_{ 0 };
    std::atomic<bool> frame_limit_reached_{ false };
    std::vector<unsigned int> last_frame_;
+   std::function<void(unsigned int)> vsync_callback_;
+
+   static bool SavePng(const std::vector<unsigned int>& pixels, const std::string& path);
 };

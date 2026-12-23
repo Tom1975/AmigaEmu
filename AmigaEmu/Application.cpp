@@ -29,6 +29,8 @@ Application::Application() :
    renderer_(nullptr),
    screen_texture_(nullptr),
    mouse_buttons_{ false, false },
+   keys_down_{},
+   next_scripted_key_(0),
    open_speed_popup_(false),
    custom_speed_(100)
 {
@@ -75,6 +77,8 @@ int Application::Run(const LaunchOptions& options)
          if (!options_.screenshot_path.empty() && !display_.SaveLastFrame(options_.screenshot_path))
             fprintf(stderr, "Cannot save screenshot : %s (%s)\n", options_.screenshot_path.c_str(), SDL_GetError());
          printf("Frame limit reached (%u frames)\n", options_.frames);
+         if (options_.dump)
+            DumpState();
          return 0;
       }
    }
@@ -180,6 +184,19 @@ bool Application::InitEmulation()
 
    if (options_.frames > 0)
       display_.SetFrameLimit(options_.frames);
+
+   // Scripted keys and intermediate screenshots
+   if (!options_.keys.empty())
+   {
+      std::string error;
+      if (!KeyMap::ParseScript(options_.keys, scripted_keys_, error))
+      {
+         fprintf(stderr, "Invalid --keys : %s\n", error.c_str());
+         return false;
+      }
+   }
+   if (!scripted_keys_.empty() || !options_.shots.empty())
+      display_.SetVSyncCallback([this](unsigned int frame) { OnVSync(frame); });
 
    // Memory configuration : must be set before the Kickstart sizes the memory
    emu_handler_->GetMotherboard()->GetBus()->SetSlowRamSize(options_.slow_ram_kb * 1024);
@@ -337,6 +354,74 @@ void Application::AskRecordSound()
 }
 
 /////////////////////////////////////////////////////////////////////////////
+// Keyboard
+/////////////////////////////////////////////////////////////////////////////
+void Application::HostKey(int scancode, bool down)
+{
+   const int code = KeyMap::FromScancode(scancode);
+   if (code == KeyMap::NONE || keys_down_[code] == down)
+      return;
+   keys_down_[code] = down;
+   emu_handler_->GetMotherboard()->GetKeyboard()->KeyEvent(static_cast<unsigned char>(code), down);
+}
+
+void Application::ReleaseAllKeys()
+{
+   for (int code = 0; code < 128; code++)
+   {
+      if (keys_down_[code])
+      {
+         keys_down_[code] = false;
+         emu_handler_->GetMotherboard()->GetKeyboard()->KeyEvent(static_cast<unsigned char>(code), false);
+      }
+   }
+}
+
+void Application::DumpState()
+{
+   // Stop the emulation first : the state does not move any more
+   emu_handler_->EndEmulation();
+   Motherboard* mb = emu_handler_->GetMotherboard();
+   M68k* cpu = mb->GetCpu();
+   printf("PC=%06X SR=%04X USP=%08X SSP=%08X\n", cpu->GetPc(), cpu->GetDataSr(), cpu->GetDataUsp(), cpu->GetDataSsp());
+   for (int i = 0; i < 8; i++)
+      printf("D%d=%08X%s", i, cpu->GetDataRegister(i), i == 7 ? "\n" : " ");
+   for (int i = 0; i < 8; i++)
+      printf("A%d=%08X%s", i, cpu->GetAddressRegister(i), i == 7 ? "\n" : " ");
+   Disassembler68k disassembler;
+   unsigned int address = cpu->GetPc() - 4;
+   for (int i = 0; i < 8; i++)
+   {
+      std::string text;
+      const unsigned int next = disassembler.Disassemble(mb, address, text);
+      printf("  %06X: %s\n", address, text.c_str());
+      address = next;
+   }
+}
+
+void Application::OnVSync(unsigned int frame)
+{
+   Keyboard* keyboard = emu_handler_->GetMotherboard()->GetKeyboard();
+   while (next_scripted_key_ < scripted_keys_.size() && scripted_keys_[next_scripted_key_].frame <= frame)
+   {
+      const KeyMap::ScriptedKey& key = scripted_keys_[next_scripted_key_++];
+      keyboard->KeyEvent(static_cast<unsigned char>(key.code), key.pressed);
+   }
+   if (std::find(options_.shots.begin(), options_.shots.end(), frame) != options_.shots.end())
+   {
+      std::string path = options_.screenshot_path;
+      const size_t dot = path.rfind('.');
+      const std::string suffix = "_" + std::to_string(frame);
+      if (dot == std::string::npos || dot < path.find_last_of("/\\") + 1)
+         path += suffix + ".png";
+      else
+         path.insert(dot, suffix);
+      if (!display_.SaveCurrentFrame(path))
+         fprintf(stderr, "Cannot save screenshot : %s\n", path.c_str());
+   }
+}
+
+/////////////////////////////////////////////////////////////////////////////
 // Events
 /////////////////////////////////////////////////////////////////////////////
 void Application::ProcessEvent(const SDL_Event& event)
@@ -357,9 +442,16 @@ void Application::ProcessEvent(const SDL_Event& event)
          InsertDisk(event.drop.data);
       break;
    case SDL_EVENT_KEY_DOWN:
+      // The Amiga keyboard has no auto-repeat : the Amiga does it
+      if (!event.key.repeat && !ImGui::GetIO().WantCaptureKeyboard)
+         HostKey(event.key.scancode, true);
+      break;
    case SDL_EVENT_KEY_UP:
-      if (!ImGui::GetIO().WantCaptureKeyboard)
-         emu_handler_->GetHardwareIO()->KeyAction(event.key.scancode, event.type == SDL_EVENT_KEY_DOWN);
+      // Always released, even if a debug window took the focus meanwhile
+      HostKey(event.key.scancode, false);
+      break;
+   case SDL_EVENT_WINDOW_FOCUS_LOST:
+      ReleaseAllKeys();
       break;
    default:
       break;

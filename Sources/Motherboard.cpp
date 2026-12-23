@@ -38,7 +38,7 @@
 
 
 
-Motherboard::Motherboard() : m68k_(), debug_count_(0), count_E_(0), cia_a_(this, &keyboard_, 8), cia_b_(this, nullptr, 0x2000), logger_(nullptr), count_Keyboard_(0), sound_player_(nullptr), paula_(&sound_mixer_)
+Motherboard::Motherboard() : m68k_(), debug_count_(0), count_E_(0), cia_a_(this, &keyboard_, 8), cia_b_(this, nullptr, 0x2000), logger_(nullptr), sound_player_(nullptr), paula_(&sound_mixer_)
 {
    m68k_.SetBus(&bus_);
    keyboard_.SetCIA(&cia_a_);
@@ -257,14 +257,8 @@ void Motherboard::Tick7Mhz(bool up)
          count_E_ = 0;
          cia_a_.Tick();
          cia_b_.Tick();
-      }
-
-      count_Keyboard_++;
-      if (count_Keyboard_ == 7*40)
-      {
-         count_Keyboard_ = 0;
          keyboard_.Tick();
-      }      
+      }
    }
    // Denise
 }
@@ -455,6 +449,7 @@ void Motherboard::Reset()
    bus_.SetRST(Bus::ACTIVE);
    bus_.SetRST(Bus::INACTIVE);
    GetDiskController()->Reset();
+   keyboard_.Reset();
 
    // CPU last : it reads SSP / PC at $0 / $4, the ROM overlay has to be back on
    m68k_.Reset();

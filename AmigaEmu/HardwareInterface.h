@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include "Motherboard.h"
 
@@ -18,7 +18,6 @@ public:
    // API
    void SetMouvePos(int x, int y);
    void MouseClick(int button, bool down);
-   void KeyAction(int key, bool pressed);
 
 protected:
    bool port_1_button_[3];

@@ -34,6 +34,7 @@ public :
    CIA8520* GetCiaB() { return &cia_b_; }
    SoundMixer* GetSoundMixer() { return &sound_mixer_; }
    DiskController* GetDiskController() { return &drive_; }
+   Keyboard* GetKeyboard() { return &keyboard_; }
    ILogger* GetLogger() { return logger_; }
    Bitplanes * GetBitplanes() { return &bitplanes_; }
    DMAControl* GetDmaControl() { return &dma_control_; }
@@ -90,7 +91,6 @@ protected:
    CIA8520 cia_a_;
    CIA8520 cia_b_;
 
-   unsigned int count_Keyboard_;
    Keyboard keyboard_;
 
    DiskController drive_;

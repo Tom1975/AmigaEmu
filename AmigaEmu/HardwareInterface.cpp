@@ -1,4 +1,4 @@
-﻿#include "HardwareInterface.h"
+#include "HardwareInterface.h"
 
 HardwareInterface::HardwareInterface()
 {
@@ -37,11 +37,6 @@ void HardwareInterface::MouseClick(int button, bool down)
 {
    port_1_button_[button] = down;
    // capture mouse
-}
-
-void HardwareInterface::KeyAction(int key, bool pressed)
-{
-   // Add key to current key pressed
 }
 
 unsigned short HardwareInterface::JoyDat0()

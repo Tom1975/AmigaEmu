@@ -9,6 +9,7 @@
 #include "AmigaEmulation.h"
 #include "Display.h"
 #include "ToolWindows.h"
+#include "KeyMap.h"
 
 struct SDL_Window;
 struct SDL_Renderer;
@@ -26,6 +27,9 @@ struct LaunchOptions
    std::string screenshot_path;    // Save the last frame here when quitting on frame limit
    int speed = -1;                 // Speed in %, 0 : as fast as possible, -1 : last one used (100 % with hide)
    std::string wav_path;           // Record the sound to this file
+   std::string keys;               // Scripted key presses, see KeyMap::ParseScript
+   std::vector<unsigned int> shots; // Frames saved as <screenshot>_<frame>.png
+   bool dump = false;              // Print the CPU state when quitting on the frame limit
    unsigned int slow_ram_kb = 512; // Slow RAM at $C00000 (A501 trapdoor expansion), 0 to 512 KB
 };
 
@@ -51,6 +55,13 @@ private:
    void DrawScreen(float status_height);
    void DrawStatusBar(float status_height);
    void DrawSpeedPopup();
+
+   // Keyboard
+   void HostKey(int scancode, bool down);
+   void ReleaseAllKeys();
+   // Emulation thread, at each VSync : scripted keys and screenshots
+   void OnVSync(unsigned int frame);
+   void DumpState();
 
    // Configuration
    void SaveConfig();
@@ -86,6 +97,9 @@ private:
    SDL_Texture* screen_texture_;
    std::vector<unsigned int> frame_pixels_;
    bool mouse_buttons_[2];
+   bool keys_down_[128];          // Amiga keys pressed from the host keyboard
+   std::vector<KeyMap::ScriptedKey> scripted_keys_;
+   size_t next_scripted_key_;
    bool open_speed_popup_;
    int custom_speed_;
 

@@ -24,7 +24,12 @@ namespace
          "  --screenshot <file>  Save the last frame (see --frames) to <file> (png).\n"
          "  --slow-ram <kb>      Slow RAM at $C00000 in KB : 0, 256 or 512 (default 512, like an A500 with the A501 expansion).\n"
          "  --speed <percent>    Emulation speed in %% of a real Amiga, 25 to 1000, or 'max' (no sound).\n"
-         "  --wav <file>         Record the sound to <file> (WAV, 44.1 kHz, 16 bits, stereo).\n",
+         "  --wav <file>         Record the sound to <file> (WAV, 44.1 kHz, 16 bits, stereo).\n"
+         "  --keys <script>      Press keys at given frames : <frame>:<key>[+<key>...],... e.g. 200:F1,400:ESC,500:LSHIFT+A.\n"
+         "                       Keys : A-Z, 0-9, F1-F10, ESC, RETURN, SPACE, TAB, DEL, BACKSPACE, HELP, UP, DOWN, LEFT,\n"
+         "                       RIGHT, LSHIFT, RSHIFT, CTRL, LALT, RALT, LAMIGA, RAMIGA, CAPS, KP0-KP9, or $xx (raw code).\n"
+         "  --dump               Print the CPU state when the frame limit is reached.\n"
+         "  --shots <n,...>      Also save frames n,... to <screenshot>_<n>.png (needs --screenshot).\n",
          program);
    }
 
@@ -86,6 +91,8 @@ int main(int argc, char* argv[])
          options.hide = true;
       else if (arg == "run")
          options.run = true;
+      else if (arg == "dump")
+         options.dump = true;
       else if (arg == "df0")
       {
          if (!next_value(options.df0_path)) return 1;
@@ -101,6 +108,30 @@ int main(int argc, char* argv[])
       else if (arg == "wav")
       {
          if (!next_value(options.wav_path)) return 1;
+      }
+      else if (arg == "keys")
+      {
+         if (!next_value(options.keys)) return 1;
+      }
+      else if (arg == "shots")
+      {
+         std::string text;
+         if (!next_value(text)) return 1;
+         size_t pos = 0;
+         while (pos <= text.size())
+         {
+            size_t end = text.find(',', pos);
+            if (end == std::string::npos)
+               end = text.size();
+            unsigned int frame = 0;
+            if (!ParseUnsigned(text.substr(pos, end - pos).c_str(), frame))
+            {
+               fprintf(stderr, "Invalid --shots value\n");
+               return 1;
+            }
+            options.shots.push_back(frame);
+            pos = end + 1;
+         }
       }
       else if (arg == "frames")
       {
@@ -146,9 +177,14 @@ int main(int argc, char* argv[])
       }
    }
 
-   if (!options.screenshot_path.empty() && options.frames == 0)
+   if (!options.screenshot_path.empty() && options.frames == 0 && options.shots.empty())
    {
-      fprintf(stderr, "--screenshot needs --frames\n");
+      fprintf(stderr, "--screenshot needs --frames or --shots\n");
+      return 1;
+   }
+   if (!options.shots.empty() && options.screenshot_path.empty())
+   {
+      fprintf(stderr, "--shots needs --screenshot\n");
       return 1;
    }
 
