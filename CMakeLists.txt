@@ -1,7 +1,13 @@
-cmake_minimum_required(VERSION 3.0)
+cmake_minimum_required(VERSION 3.16)
+
+# CMake 4 rejects projects asking for less than 3.5, as the openal-soft submodule does
+set (CMAKE_POLICY_VERSION_MINIMUM 3.5)
 
 # Nom du projet
 project(AmigaCore)
+
+# Here and not only in Tests : ctest works from the root of the build directory
+enable_testing()
 
 #no config util
 set ( ALSOFT_NO_CONFIG_UTIL ON CACHE BOOL "" FORCE)

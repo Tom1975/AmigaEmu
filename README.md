@@ -1,6 +1,8 @@
 
 # AmigaEmu
 
+[![CI](https://github.com/Tom1975/AmigaEmu/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/Tom1975/AmigaEmu/actions/workflows/ci.yml)
+
 This is an Amiga 500 emulator.
 
 It's main goal is to be a *hobby* project : If you are looking for a precise / complete Amiga emulator, it's not the right place to be !
@@ -30,11 +32,21 @@ What's missing
 
 # How to build 
 
-*To be completed.*
-
-Use CMake to make it build.
-I use Visual Studio 2022 & 2017. The user interface uses SDL3 and Dear ImGui : both are built from
+Use CMake (3.16 or later) to make it build. The user interface uses SDL3 and Dear ImGui : both are built from
 git submodules, nothing to install.
+
+Every push on `develop` or `master` and every pull request is built and tested by GitHub Actions
+(`.github/workflows/ci.yml`) : Windows, Linux, and the tests under AddressSanitizer / UBSan. The Windows
+executable can be downloaded from the page of each run.
+
+## Windows (Visual Studio 2022)
+
+```
+git submodule update --init googletest openal-soft SDL imgui
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure
+```
 
 ## Linux (tested on Ubuntu 24.04 / WSL2)
 
@@ -43,7 +55,7 @@ sudo apt install build-essential cmake libx11-dev libxext-dev
 git submodule update --init googletest openal-soft SDL imgui
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build -j8
-./build/Tests/Tests
+ctest --test-dir build --output-on-failure
 ```
 
 OpenAL is built from the submodule. Without `libpulse-dev` / `libasound2-dev`
