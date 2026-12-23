@@ -63,6 +63,7 @@ void Denise::StrHor()
       vstop |= 0x100;
    in_vertical_window_ = vpos >= vstart && vpos < vstop;
    ham_color_ = color_[0];
+   memset(delay_line_, 0, sizeof(delay_line_));
    current_line_++;
 }
 
@@ -222,39 +223,49 @@ void Denise::GetRGB(unsigned int * display)
    const int hstart = *diwstrt_ & 0xFF;
    const int hstop = 0x100 | (*diwstop_ & 0xFF);
 
+   // Raw values out of the shifters, one per hires pixel
    if ((bitplanes_->bplcon0_ & 0x8000) == 0)
    {
-      // low res
       for (int i = 0; i < 8; i++)
       {
-         int pair = 0;
-         unsigned char sprite = SpritePixel(h + i, pair);
-         unsigned char raw = used_display_[pixel_counter_++];
-         if (!in_vertical_window_ || h + i < hstart || h + i >= hstop)
-            raw = sprite = 0;
-         const unsigned int rgb = PixelColor(raw, sprite, pair);
-         display[i * 2] = rgb;
-         display[i * 2 + 1] = rgb;
+         const unsigned char raw = used_display_[pixel_counter_++];
+         delay_line_[(delay_pos_ + i * 2) & DELAY_MASK] = raw;
+         delay_line_[(delay_pos_ + i * 2 + 1) & DELAY_MASK] = raw;
       }
       if (pixel_counter_ >= 16)
          NextWord();
    }
    else
    {
-      // High res : a sprite pixel covers two of them
-      for (int i = 0; i < 8; i++)
-      {
-         int pair = 0;
-         unsigned char sprite = SpritePixel(h + i, pair);
-         unsigned char raw_1 = used_display_[i * 2];
-         unsigned char raw_2 = used_display_[i * 2 + 1];
-         if (!in_vertical_window_ || h + i < hstart || h + i >= hstop)
-            raw_1 = raw_2 = sprite = 0;
-         display[i * 2] = PixelColor(raw_1, sprite, pair);
-         display[i * 2 + 1] = PixelColor(raw_2, sprite, pair);
-      }
+      for (int i = 0; i < 16; i++)
+         delay_line_[(delay_pos_ + i) & DELAY_MASK] = used_display_[i];
       NextWord();
    }
+
+   // BPLCON1 : the odd planes (playfield 1) are delayed by PF1H, the even ones by PF2H, in lowres pixels
+   const unsigned short bplcon1 = bitplanes_->bplcon1_;
+   const unsigned int delay_1 = (bplcon1 & 0xF) * 2;
+   const unsigned int delay_2 = ((bplcon1 >> 4) & 0xF) * 2;
+
+   // A sprite pixel covers two hires pixels
+   for (int i = 0; i < 8; i++)
+   {
+      int pair = 0;
+      unsigned char sprite = SpritePixel(h + i, pair);
+      const bool visible = in_vertical_window_ && h + i >= hstart && h + i < hstop;
+      if (!visible)
+         sprite = 0;
+      for (int k = 0; k < 2; k++)
+      {
+         const unsigned int pos = delay_pos_ + i * 2 + k;
+         unsigned char raw = (delay_line_[(pos - delay_1) & DELAY_MASK] & 0x15)
+            | (delay_line_[(pos - delay_2) & DELAY_MASK] & 0x2A);
+         if (!visible)
+            raw = 0;
+         display[i * 2 + k] = PixelColor(raw, sprite, pair);
+      }
+   }
+   delay_pos_ += 16;
 }
 
 // The shifters take the last word fetched, or zeros

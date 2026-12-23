@@ -96,6 +96,10 @@ protected:
    // Raw bitplane values (6 bits) of the pixels
    unsigned char display_[16];
    unsigned char used_display_[16];
+   // Last raw values out of the shifters (hires pixels), for the BPLCON1 delays (up to 30 hires pixels)
+   static const unsigned int DELAY_MASK = 63;
+   unsigned char delay_line_[DELAY_MASK + 1] = {};
+   unsigned int delay_pos_ = 0;
 
    DisplayFrame* frame_;
    Bitplanes * bitplanes_;

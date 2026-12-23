@@ -77,3 +77,34 @@ TEST(Sprites, ClippedByWindow)
    EXPECT_EQ(rig.Capture().FirstColumn(Row(0x60), RED), FIRST_COLUMN + 16 * 2);
    EXPECT_EQ(rig.Capture().Count(Row(0x60), RED), 16);
 }
+
+// BPLCON1 : playfield 1 (odd planes) delayed by PF1H lowres pixels, the display window does not move
+TEST(Playfield, ScrollDelayLowres)
+{
+   DisplayRig rig;
+   rig.Playfield(0x1200, 0x38, 0xD0, 0x2C81, 0x2CC1);
+   rig.Reg(0x102, 0x0003);
+   rig.Frame();
+   EXPECT_EQ(rig.Capture().FirstColumn(Row(0x80), WHITE), FIRST_COLUMN + 3 * 2);
+   EXPECT_EQ(rig.Capture().Count(Row(0x80), WHITE), 640 - 3 * 2);
+}
+
+// PF2H only delays the even planes : a single plane does not move
+TEST(Playfield, ScrollDelayOtherPlayfield)
+{
+   DisplayRig rig;
+   rig.Playfield(0x1200, 0x38, 0xD0, 0x2C81, 0x2CC1);
+   rig.Reg(0x102, 0x00F0);
+   rig.Frame();
+   EXPECT_EQ(rig.Capture().FirstColumn(Row(0x80), WHITE), FIRST_COLUMN);
+}
+
+// High resolution : the delay is still in lowres pixels (two hires pixels)
+TEST(Playfield, ScrollDelayHires)
+{
+   DisplayRig rig;
+   rig.Playfield(0x9200, 0x3C, 0xD4, 0x2C81, 0x2CC1);
+   rig.Reg(0x102, 0x0005);
+   rig.Frame();
+   EXPECT_EQ(rig.Capture().FirstColumn(Row(0x80), WHITE), FIRST_COLUMN + 5 * 2);
+}
