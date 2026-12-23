@@ -17,7 +17,7 @@ Thumbs.db
 obj/
 [Rr]elease*/
 _ReSharper*/
-/.vs/*
+.vs/
 **- Copie.adf
 /amiga_replacement_project/
 /Notes/BattleSquadron.txt
