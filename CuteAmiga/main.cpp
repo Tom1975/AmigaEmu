@@ -1,0 +1,157 @@
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+
+// Provides WinMain on Windows
+#include <SDL3/SDL_main.h>
+
+#include "Application.h"
+
+namespace
+{
+   void PrintHelp(const char* program)
+   {
+      printf("Usage: %s [options]\n\n"
+         "Options:\n"
+         "  -h, --help           Display this help.\n"
+         "  -v, --version        Display version information.\n"
+         "  --df0 <file>         Disk image to insert in df0.\n"
+         "  --rom <file>         Kickstart ROM image (default : 'Kickstart 1.2.rom').\n"
+         "  --hide               Do not display any window (implies --run).\n"
+         "  --run                Start emulation at once, without waiting for the debugger.\n"
+         "  --frames <n>         Quit after <n> emulated frames.\n"
+         "  --screenshot <file>  Save the last frame (see --frames) to <file> (png).\n"
+         "  --slow-ram <kb>      Slow RAM at $C00000 in KB : 0, 256 or 512 (default 512, like an A500 with the A501 expansion).\n"
+         "  --speed <percent>    Emulation speed in %% of a real Amiga, 25 to 1000, or 'max' (no sound).\n"
+         "  --wav <file>         Record the sound to <file> (WAV, 44.1 kHz, 16 bits, stereo).\n",
+         program);
+   }
+
+   bool ParseUnsigned(const char* text, unsigned int& value)
+   {
+      char* end = nullptr;
+      const unsigned long result = strtoul(text, &end, 10);
+      if (*text == '\0' || *text == '-' || *end != '\0')
+         return false;
+      value = static_cast<unsigned int>(result);
+      return true;
+   }
+}
+
+int main(int argc, char* argv[])
+{
+   LaunchOptions options;
+   for (int i = 1; i < argc; i++)
+   {
+      // Accept -option, --option and --option=value
+      std::string arg = argv[i];
+      std::string value;
+      bool has_value = false;
+      if (arg.compare(0, 2, "--") == 0)
+         arg = arg.substr(2);
+      else if (arg.compare(0, 1, "-") == 0)
+         arg = arg.substr(1);
+      else
+      {
+         fprintf(stderr, "Unexpected argument '%s'\n", argv[i]);
+         return 1;
+      }
+      const size_t equal = arg.find('=');
+      if (equal != std::string::npos)
+      {
+         value = arg.substr(equal + 1);
+         arg = arg.substr(0, equal);
+         has_value = true;
+      }
+      auto next_value = [&](std::string& out) -> bool
+      {
+         if (has_value) { out = value; return true; }
+         if (i + 1 >= argc) { fprintf(stderr, "Missing value for --%s\n", arg.c_str()); return false; }
+         out = argv[++i];
+         return true;
+      };
+
+      if (arg == "h" || arg == "help" || arg == "?")
+      {
+         PrintHelp(argv[0]);
+         return 0;
+      }
+      else if (arg == "v" || arg == "version")
+      {
+         printf("Amiga\n");
+         return 0;
+      }
+      else if (arg == "hide")
+         options.hide = true;
+      else if (arg == "run")
+         options.run = true;
+      else if (arg == "df0")
+      {
+         if (!next_value(options.df0_path)) return 1;
+      }
+      else if (arg == "rom")
+      {
+         if (!next_value(options.rom_path)) return 1;
+      }
+      else if (arg == "screenshot")
+      {
+         if (!next_value(options.screenshot_path)) return 1;
+      }
+      else if (arg == "wav")
+      {
+         if (!next_value(options.wav_path)) return 1;
+      }
+      else if (arg == "frames")
+      {
+         std::string text;
+         if (!next_value(text)) return 1;
+         if (!ParseUnsigned(text.c_str(), options.frames))
+         {
+            fprintf(stderr, "Invalid --frames value\n");
+            return 1;
+         }
+      }
+      else if (arg == "slow-ram")
+      {
+         std::string text;
+         if (!next_value(text)) return 1;
+         if (!ParseUnsigned(text.c_str(), options.slow_ram_kb) ||
+            (options.slow_ram_kb != 0 && options.slow_ram_kb != 256 && options.slow_ram_kb != 512))
+         {
+            fprintf(stderr, "Invalid --slow-ram value (0, 256 or 512)\n");
+            return 1;
+         }
+      }
+      else if (arg == "speed")
+      {
+         std::string text;
+         if (!next_value(text)) return 1;
+         unsigned int percent = 0;
+         if (text == "max")
+            options.speed = static_cast<int>(SpeedControl::UNLIMITED);
+         else if (ParseUnsigned(text.c_str(), percent) && percent >= SpeedControl::SPEED_MIN && percent <= SpeedControl::SPEED_MAX)
+            options.speed = static_cast<int>(percent);
+         else
+         {
+            fprintf(stderr, "Invalid --speed value (25 to 1000, or max)\n");
+            return 1;
+         }
+      }
+      else
+      {
+         fprintf(stderr, "Unknown option '%s'\n", argv[i]);
+         PrintHelp(argv[0]);
+         return 1;
+      }
+   }
+
+   if (!options.screenshot_path.empty() && options.frames == 0)
+   {
+      fprintf(stderr, "--screenshot needs --frames\n");
+      return 1;
+   }
+
+   Application application;
+   return application.Run(options);
+}

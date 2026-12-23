@@ -7,7 +7,6 @@
 #include <functional>
 #include <mutex>
 #include <string>
-#include <QObject>
 
 #include "ALSoundMixer.h"
 #include "Motherboard.h"
@@ -21,7 +20,7 @@ public:
    virtual void Update() = 0;
 };
 
-class AmigaEmulation : public QObject, public ILogger
+class AmigaEmulation : public ILogger
 {
 public:
    AmigaEmulation(DisplayFrame* frame);

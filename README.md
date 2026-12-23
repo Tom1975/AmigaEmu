@@ -33,13 +33,14 @@ What's missing
 *To be completed.*
 
 Use CMake to make it build.
-I use Visual Studio 2022 & 2017. Need Qt (in version 5.11 at least, I suppose). 
+I use Visual Studio 2022 & 2017. The user interface uses SDL3 and Dear ImGui : both are built from
+git submodules, nothing to install.
 
 ## Linux (tested on Ubuntu 24.04 / WSL2)
 
 ```
-sudo apt install build-essential cmake qtbase5-dev
-git submodule update --init googletest openal-soft
+sudo apt install build-essential cmake libx11-dev libxext-dev
+git submodule update --init googletest openal-soft SDL imgui
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build -j8
 ./build/Tests/Tests
@@ -48,9 +49,15 @@ cmake --build build -j8
 OpenAL is built from the submodule. Without `libpulse-dev` / `libasound2-dev`
 installed it only gets the OSS/WaveFile/Null backends (no audible sound).
 
+SDL3 is built static from its submodule. It needs the X11 headers (`libx11-dev`, `libxext-dev`)
+for a window under X11/WSLg ; add `libwayland-dev libxkbcommon-dev` for native Wayland.
+
 # How to run
 
-Launch it. Open "Debug" menu, start "run" on the debug window.
+Launch it. Open "Debug" menu, start "run" on the CPU window.
+
+The debug windows (CPU, memory, copper, exec, bitplanes, disk drives) are refreshed when the emulation
+stops, when they are opened, or with their "Refresh" button. Their layout is kept in `config/imgui.ini`.
 
 Command line options :
 
@@ -59,7 +66,7 @@ Command line options :
 | `--rom <file>` | Kickstart image (default : `Kickstart 1.2.rom` in the current directory) |
 | `--df0 <file>` | ADF to insert in df0 |
 | `--run` | Start emulation at once, without the debugger |
-| `--hide` | No window at all (Qt `offscreen` platform, no display server needed). Implies `--run` |
+| `--hide` | No window at all (no display server needed). Implies `--run` |
 | `--frames <n>` | Quit after `n` emulated frames |
 | `--screenshot <file.png>` | Save frame `n` (needs `--frames`) |
 | `--speed <percent>` | Emulation speed, 25 to 1000 % of a real Amiga, or `max` (no sound). Default : last one used, 100 with `--hide` |
@@ -72,7 +79,7 @@ Example (unattended run, 6 s of emulated time) :
 CuteAmiga --hide --rom kick12.rom --df0 disk.adf --frames 300 --screenshot out.png
 ```
 
-Drag'n'drop files.
+Drag'n'drop a disk image on the window to insert it in df0.
 
 The speed is set in the "Speed" menu, and the status bar shows the speed really reached. The pitch of the
 sound follows the speed, like a tape.

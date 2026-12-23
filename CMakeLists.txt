@@ -25,4 +25,14 @@ endif()
 add_subdirectory(googletest)
 add_subdirectory(Tests)
 add_subdirectory(openal-soft)
+
+# SDL3 (window, input, file dialogs), built static from the submodule
+set ( SDL_SHARED OFF CACHE BOOL "" FORCE)
+set ( SDL_STATIC ON CACHE BOOL "" FORCE)
+set ( SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+set ( SDL_TESTS OFF CACHE BOOL "" FORCE)
+set ( SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+set ( SDL_INSTALL OFF CACHE BOOL "" FORCE)
+add_subdirectory(SDL)
+
 add_subdirectory(CuteAmiga)

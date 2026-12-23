@@ -1,0 +1,619 @@
+#include "Application.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <SDL3/SDL.h>
+
+#include "imgui.h"
+#include "imgui_impl_sdl3.h"
+#include "imgui_impl_sdlrenderer3.h"
+#include "Settings.h"
+
+namespace
+{
+   const char* CONFIG_FILE = "config/config.ini";
+   const char* IMGUI_FILE = "config/imgui.ini";
+
+   // Part of the frame buffer shown on screen
+   const int SCREEN_WIDTH = 896;
+   const int SCREEN_HEIGHT = 612;
+
+   const int SPEED_PRESETS[] = { 25, 50, 75, 100, 150, 200, 400, static_cast<int>(SpeedControl::UNLIMITED) };
+}
+
+Application::Application() :
+   quit_(false),
+   speed_percent_(100),
+   recording_(false),
+   window_(nullptr),
+   renderer_(nullptr),
+   screen_texture_(nullptr),
+   mouse_buttons_{ false, false },
+   open_speed_popup_(false),
+   custom_speed_(100)
+{
+   emu_handler_.reset(new AmigaEmulation(&display_));
+}
+
+Application::~Application()
+{
+   // The emulation thread notifies the debug windows : stop it first
+   emu_handler_->EndEmulation();
+   CloseWindow();
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Initialisation
+/////////////////////////////////////////////////////////////////////////////
+int Application::Run(const LaunchOptions& options)
+{
+   options_ = options;
+
+   if (!options_.hide && !InitWindow())
+      return 1;
+   if (!InitEmulation())
+      return 1;
+
+   while (!quit_)
+   {
+      if (options_.hide)
+      {
+         SDL_Delay(5);
+      }
+      else
+      {
+         SDL_Event event;
+         while (SDL_PollEvent(&event))
+            ProcessEvent(event);
+         RunPostedActions();
+         if (!quit_)
+            DrawFrame();
+      }
+
+      if (display_.IsFrameLimitReached())
+      {
+         if (!options_.screenshot_path.empty() && !display_.SaveLastFrame(options_.screenshot_path))
+            fprintf(stderr, "Cannot save screenshot : %s (%s)\n", options_.screenshot_path.c_str(), SDL_GetError());
+         printf("Frame limit reached (%u frames)\n", options_.frames);
+         return 0;
+      }
+   }
+   // Closed by the user
+   SaveConfig();
+   return 0;
+}
+
+bool Application::InitWindow()
+{
+   if (!SDL_Init(SDL_INIT_VIDEO))
+   {
+      fprintf(stderr, "Cannot initialise SDL : %s\n", SDL_GetError());
+      return false;
+   }
+   const float scale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
+   window_ = SDL_CreateWindow("CuteAmiga", static_cast<int>(960 * (scale > 0 ? scale : 1)), static_cast<int>(720 * (scale > 0 ? scale : 1)),
+      SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+   if (window_ == nullptr)
+   {
+      fprintf(stderr, "Cannot create the window : %s\n", SDL_GetError());
+      return false;
+   }
+   renderer_ = SDL_CreateRenderer(window_, nullptr);
+   if (renderer_ == nullptr)
+   {
+      fprintf(stderr, "Cannot create the renderer : %s\n", SDL_GetError());
+      return false;
+   }
+   SDL_SetRenderVSync(renderer_, 1);
+
+   screen_texture_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, Display::WIDTH, Display::HEIGHT);
+   SDL_SetTextureScaleMode(screen_texture_, SDL_SCALEMODE_NEAREST);
+
+   // Dear ImGui
+   IMGUI_CHECKVERSION();
+   ImGui::CreateContext();
+   ImGuiIO& io = ImGui::GetIO();
+   io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_DockingEnable;
+   SDL_CreateDirectory("config");
+   io.IniFilename = IMGUI_FILE;
+   ImGui::StyleColorsDark();
+   if (scale > 0)
+   {
+      ImGui::GetStyle().ScaleAllSizes(scale);
+      ImGui::GetStyle().FontScaleDpi = scale;
+   }
+   ImGui_ImplSDL3_InitForSDLRenderer(window_, renderer_);
+   ImGui_ImplSDLRenderer3_Init(renderer_);
+
+   // Debug windows : registered to the emulation before it starts
+   cpu_window_.reset(new CpuWindow(emu_handler_.get()));
+   memory_window_.reset(new MemoryWindow(emu_handler_.get()));
+   copper_window_.reset(new CopperWindow(emu_handler_.get()));
+   exec_window_.reset(new ExecWindow(emu_handler_.get()));
+   exec_window_->SetDebugInterface(cpu_window_.get(), cpu_window_.get());
+   bitplane_window_.reset(new BitplaneWindow(emu_handler_.get(), renderer_));
+   disk_window_.reset(new DiskWindow(emu_handler_.get()));
+   return true;
+}
+
+void Application::CloseWindow()
+{
+   if (window_ == nullptr)
+      return;
+   cpu_window_.reset();
+   memory_window_.reset();
+   copper_window_.reset();
+   exec_window_.reset();
+   bitplane_window_.reset();
+   disk_window_.reset();
+
+   if (ImGui::GetCurrentContext() != nullptr)
+   {
+      ImGui_ImplSDLRenderer3_Shutdown();
+      ImGui_ImplSDL3_Shutdown();
+      ImGui::DestroyContext();
+   }
+   if (screen_texture_ != nullptr)
+      SDL_DestroyTexture(screen_texture_);
+   if (renderer_ != nullptr)
+      SDL_DestroyRenderer(renderer_);
+   SDL_DestroyWindow(window_);
+   window_ = nullptr;
+   SDL_Quit();
+}
+
+bool Application::InitEmulation()
+{
+   LoadConfig();
+
+   // Speed : command line, then last one used. An unattended run does not depend on the configuration.
+   SetSpeed(options_.speed >= 0 ? options_.speed : (options_.hide ? 100 : speed_percent_));
+   if (!options_.wav_path.empty())
+   {
+      emu_handler_->RecordSound(options_.wav_path);
+      recording_ = true;
+   }
+
+   // Disk given on the command line
+   if (!options_.df0_path.empty())
+      InsertDisk(options_.df0_path);
+
+   if (options_.frames > 0)
+      display_.SetFrameLimit(options_.frames);
+
+   // Memory configuration : must be set before the Kickstart sizes the memory
+   emu_handler_->GetMotherboard()->GetBus()->SetSlowRamSize(options_.slow_ram_kb * 1024);
+
+   // Start the emulator thread
+   if (!emu_handler_->Start(options_.rom_path, options_.run || options_.hide))
+   {
+      fprintf(stderr, "Cannot start emulation : check ROM file '%s'\n", options_.rom_path.c_str());
+      return false;
+   }
+   return true;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Configuration load / save
+/////////////////////////////////////////////////////////////////////////////
+void Application::SaveConfig()
+{
+   Settings settings(CONFIG_FILE);
+   settings.Load();
+
+   // Breakpoints
+   BreakPointHandler* bp_handler = emu_handler_->GetBreakpointHandler();
+   int saved = 0;
+   for (int i = 0; i < bp_handler->GetBreakpointNumber(); i++)
+   {
+      const char* str_def = bp_handler->GetBreakpoint(i)->GetString();
+      if (str_def != nullptr)
+         settings.SetString("breakpoints/" + std::to_string(saved++), str_def);
+   }
+   settings.SetInt("breakpoints/number", saved);
+
+   settings.SetInt("emulation/speed", speed_percent_);
+
+   // Disk status (df0-df3)
+   if (!df0_path_.empty())
+      settings.SetString("disk/df0_path_file", df0_path_);
+
+   if (!settings.Save())
+      fprintf(stderr, "Cannot save the configuration : %s\n", CONFIG_FILE);
+}
+
+void Application::LoadConfig()
+{
+   Settings settings(CONFIG_FILE);
+   settings.Load();
+
+   speed_percent_ = settings.GetInt("emulation/speed", 100);
+
+   // Breakpoints
+   BreakPointHandler* bp_handler = emu_handler_->GetBreakpointHandler();
+   const int nb_breakpoints = settings.GetInt("breakpoints/number", 0);
+   for (int i = 0; i < nb_breakpoints; i++)
+   {
+      const std::string str = settings.GetString("breakpoints/" + std::to_string(i));
+      if (!str.empty())
+         bp_handler->CreateBreakpoint(str.c_str());
+   }
+
+   // Last disk used : proposed by the file dialog, not inserted
+   df0_path_ = settings.GetString("disk/df0_path_file");
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Actions
+/////////////////////////////////////////////////////////////////////////////
+void Application::InsertDisk(const std::string& path)
+{
+   Disk* disk = new Disk(path, emu_handler_.get());
+   if (disk->IsValid())
+   {
+      emu_handler_->GetMotherboard()->GetDiskController()->GetDiskDrive(0)->InsertDisk(disk);
+      df0_path_ = path;
+   }
+   else
+   {
+      fprintf(stderr, "Cannot load disk image : %s\n", path.c_str());
+      delete disk;
+   }
+}
+
+void Application::EjectDisk()
+{
+   emu_handler_->GetMotherboard()->GetDiskController()->GetDiskDrive(0)->Eject();
+}
+
+void Application::SetSpeed(int percent)
+{
+   if (percent != SpeedControl::UNLIMITED)
+      percent = std::clamp(percent, static_cast<int>(SpeedControl::SPEED_MIN), static_cast<int>(SpeedControl::SPEED_MAX));
+   speed_percent_ = percent;
+   emu_handler_->SetSpeed(percent);
+}
+
+void Application::ShowDebugger()
+{
+   emu_handler_->Break();
+   cpu_window_->Show();
+}
+
+void Application::PostAction(std::function<void()> action)
+{
+   std::lock_guard<std::mutex> lock(posted_mutex_);
+   posted_actions_.push_back(std::move(action));
+}
+
+void Application::RunPostedActions()
+{
+   std::vector<std::function<void()>> actions;
+   {
+      std::lock_guard<std::mutex> lock(posted_mutex_);
+      actions.swap(posted_actions_);
+   }
+   for (auto& action : actions)
+      action();
+}
+
+void Application::OnOpenDisk(void* userdata, const char* const* filelist, int)
+{
+   if (filelist == nullptr || filelist[0] == nullptr)
+      return;
+   Application* app = static_cast<Application*>(userdata);
+   const std::string path = filelist[0];
+   app->PostAction([app, path]() { app->InsertDisk(path); });
+}
+
+void Application::OnSaveWav(void* userdata, const char* const* filelist, int)
+{
+   if (filelist == nullptr || filelist[0] == nullptr)
+      return;
+   Application* app = static_cast<Application*>(userdata);
+   std::string path = filelist[0];
+   if (path.size() < 4 || SDL_strcasecmp(path.c_str() + path.size() - 4, ".wav") != 0)
+      path += ".wav";
+   app->PostAction([app, path]()
+   {
+      app->emu_handler_->RecordSound(path);
+      app->recording_ = true;
+   });
+}
+
+void Application::AskInsertDisk()
+{
+   static const SDL_DialogFileFilter filters[] = {
+      { "Amiga disk images", "adf;ADF;ipf;IPF" },
+      { "All files", "*" },
+   };
+   SDL_ShowOpenFileDialog(OnOpenDisk, this, window_, filters, 2, df0_path_.empty() ? nullptr : df0_path_.c_str(), false);
+}
+
+void Application::AskRecordSound()
+{
+   static const SDL_DialogFileFilter filters[] = { { "WAV", "wav" } };
+   SDL_ShowSaveFileDialog(OnSaveWav, this, window_, filters, 1, nullptr);
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Events
+/////////////////////////////////////////////////////////////////////////////
+void Application::ProcessEvent(const SDL_Event& event)
+{
+   ImGui_ImplSDL3_ProcessEvent(&event);
+   switch (event.type)
+   {
+   case SDL_EVENT_QUIT:
+      quit_ = true;
+      break;
+   case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+      if (event.window.windowID == SDL_GetWindowID(window_))
+         quit_ = true;
+      break;
+   case SDL_EVENT_DROP_FILE:
+      // Dropped file : inserted in df0
+      if (event.drop.data != nullptr)
+         InsertDisk(event.drop.data);
+      break;
+   case SDL_EVENT_KEY_DOWN:
+   case SDL_EVENT_KEY_UP:
+      if (!ImGui::GetIO().WantCaptureKeyboard)
+         emu_handler_->GetHardwareIO()->KeyAction(event.key.scancode, event.type == SDL_EVENT_KEY_DOWN);
+      break;
+   default:
+      break;
+   }
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Draw
+/////////////////////////////////////////////////////////////////////////////
+void Application::DrawFrame()
+{
+   if (SDL_GetWindowFlags(window_) & SDL_WINDOW_MINIMIZED)
+   {
+      SDL_Delay(10);
+      return;
+   }
+
+   // New frame from the emulation ?
+   if (display_.GetNewFrame(frame_pixels_))
+      SDL_UpdateTexture(screen_texture_, nullptr, frame_pixels_.data(), Display::WIDTH * sizeof(unsigned int));
+
+   ImGui_ImplSDLRenderer3_NewFrame();
+   ImGui_ImplSDL3_NewFrame();
+   ImGui::NewFrame();
+
+   DrawMenu();
+   const float status_height = ImGui::GetFrameHeight() + ImGui::GetStyle().WindowPadding.y;
+   DrawScreen(status_height);
+   DrawStatusBar(status_height);
+   DrawSpeedPopup();
+
+   cpu_window_->Draw();
+   memory_window_->Draw();
+   copper_window_->Draw();
+   exec_window_->Draw();
+   bitplane_window_->Draw();
+   disk_window_->Draw();
+
+   ImGui::Render();
+   ImGuiIO& io = ImGui::GetIO();
+   SDL_SetRenderScale(renderer_, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
+   SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
+   SDL_RenderClear(renderer_);
+   ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer_);
+   SDL_RenderPresent(renderer_);
+}
+
+void Application::DrawMenu()
+{
+   if (!ImGui::BeginMainMenuBar())
+      return;
+
+   if (ImGui::BeginMenu("General"))
+   {
+      if (ImGui::MenuItem("Reset"))
+         emu_handler_->Reset();
+      if (ImGui::MenuItem("Save config"))
+         SaveConfig();
+      if (ImGui::MenuItem("Record sound (WAV)...", nullptr, recording_))
+      {
+         if (recording_)
+         {
+            emu_handler_->RecordSound("");
+            recording_ = false;
+         }
+         else
+         {
+            AskRecordSound();
+         }
+      }
+      ImGui::Separator();
+      if (ImGui::MenuItem("Quit"))
+         quit_ = true;
+      ImGui::EndMenu();
+   }
+
+   if (ImGui::BeginMenu("Disk drive"))
+   {
+      if (ImGui::BeginMenu("Df0:"))
+      {
+         if (ImGui::MenuItem("Insert disk..."))
+            AskInsertDisk();
+         if (ImGui::MenuItem("Eject disk"))
+            EjectDisk();
+         ImGui::EndMenu();
+      }
+      ImGui::EndMenu();
+   }
+
+   if (ImGui::BeginMenu("Speed"))
+   {
+      bool preset = false;
+      for (int percent : SPEED_PRESETS)
+      {
+         char label[32];
+         if (percent == SpeedControl::UNLIMITED)
+            snprintf(label, sizeof(label), "Maximum (no sound)");
+         else if (percent == 100)
+            snprintf(label, sizeof(label), "100 %% (real Amiga)");
+         else
+            snprintf(label, sizeof(label), "%d %%", percent);
+         preset |= (percent == speed_percent_);
+         if (ImGui::MenuItem(label, nullptr, percent == speed_percent_))
+            SetSpeed(percent);
+      }
+      if (ImGui::MenuItem("Other...", nullptr, !preset))
+      {
+         custom_speed_ = (speed_percent_ == SpeedControl::UNLIMITED) ? 100 : speed_percent_;
+         open_speed_popup_ = true;
+      }
+      ImGui::EndMenu();
+   }
+
+   if (ImGui::BeginMenu("Debug"))
+   {
+      if (ImGui::MenuItem("CPU (break)")) ShowDebugger();
+      if (ImGui::MenuItem("Memory")) memory_window_->Show();
+      if (ImGui::MenuItem("Copper")) copper_window_->Show();
+      if (ImGui::MenuItem("Exec")) exec_window_->Show();
+      if (ImGui::MenuItem("Bitplanes")) bitplane_window_->Show();
+      if (ImGui::MenuItem("Disk drives")) disk_window_->Show();
+      ImGui::EndMenu();
+   }
+
+   ImGui::EndMainMenuBar();
+}
+
+void Application::DrawSpeedPopup()
+{
+   if (open_speed_popup_)
+   {
+      ImGui::OpenPopup("Speed");
+      open_speed_popup_ = false;
+   }
+   if (ImGui::BeginPopupModal("Speed", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+   {
+      ImGui::TextUnformatted("Speed, in % of a real Amiga :");
+      ImGui::SetNextItemWidth(200);
+      ImGui::InputInt("##speed", &custom_speed_, 5, 25);
+      custom_speed_ = std::clamp(custom_speed_, static_cast<int>(SpeedControl::SPEED_MIN), static_cast<int>(SpeedControl::SPEED_MAX));
+      if (ImGui::Button("OK", ImVec2(90, 0)) || ImGui::IsKeyPressed(ImGuiKey_Enter))
+      {
+         SetSpeed(custom_speed_);
+         ImGui::CloseCurrentPopup();
+      }
+      ImGui::SameLine();
+      if (ImGui::Button("Cancel", ImVec2(90, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape))
+         ImGui::CloseCurrentPopup();
+      ImGui::EndPopup();
+   }
+}
+
+// The Amiga screen fills the main window, between the menu and the status bar
+void Application::DrawScreen(float status_height)
+{
+   const ImGuiViewport* viewport = ImGui::GetMainViewport();
+   ImGui::SetNextWindowPos(viewport->WorkPos);
+   ImGui::SetNextWindowSize(ImVec2(viewport->WorkSize.x, viewport->WorkSize.y - status_height));
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
+   ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 1));
+   const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+      ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoNav;
+   ImGui::Begin("##amiga_screen", nullptr, flags);
+
+   // Keep the aspect ratio
+   const ImVec2 avail = ImGui::GetContentRegionAvail();
+   const float scale = std::max(0.01f, std::min(avail.x / SCREEN_WIDTH, avail.y / SCREEN_HEIGHT));
+   const ImVec2 size(SCREEN_WIDTH * scale, SCREEN_HEIGHT * scale);
+   const ImVec2 cursor = ImGui::GetCursorScreenPos();
+   const ImVec2 pos(cursor.x + (avail.x - size.x) / 2, cursor.y + (avail.y - size.y) / 2);
+   ImGui::SetCursorScreenPos(pos);
+   ImGui::Image(ImTextureRef((ImTextureID)(intptr_t)screen_texture_), size, ImVec2(0, 0),
+      ImVec2(static_cast<float>(SCREEN_WIDTH) / Display::WIDTH, static_cast<float>(SCREEN_HEIGHT) / Display::HEIGHT));
+
+   // Mouse : position in Amiga pixels, buttons while over the screen
+   HardwareInterface* hardware_io = emu_handler_->GetHardwareIO();
+   const ImGuiIO& io = ImGui::GetIO();
+   if (ImGui::IsItemHovered())
+   {
+      hardware_io->SetMouvePos(static_cast<int>((io.MousePos.x - pos.x) / scale), static_cast<int>((io.MousePos.y - pos.y) / scale));
+      for (int b = 0; b < 2; b++)
+      {
+         const ImGuiMouseButton button = (b == 0) ? ImGuiMouseButton_Left : ImGuiMouseButton_Right;
+         if (ImGui::IsMouseClicked(button) && !mouse_buttons_[b])
+         {
+            mouse_buttons_[b] = true;
+            hardware_io->MouseClick(b, true);
+         }
+      }
+   }
+   for (int b = 0; b < 2; b++)
+   {
+      const ImGuiMouseButton button = (b == 0) ? ImGuiMouseButton_Left : ImGuiMouseButton_Right;
+      if (mouse_buttons_[b] && !ImGui::IsMouseDown(button))
+      {
+         mouse_buttons_[b] = false;
+         hardware_io->MouseClick(b, false);
+      }
+   }
+
+   ImGui::End();
+   ImGui::PopStyleColor();
+   ImGui::PopStyleVar(2);
+}
+
+void Application::DrawStatusBar(float status_height)
+{
+   const ImGuiViewport* viewport = ImGui::GetMainViewport();
+   ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x, viewport->WorkPos.y + viewport->WorkSize.y - status_height));
+   ImGui::SetNextWindowSize(ImVec2(viewport->WorkSize.x, status_height));
+   const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+      ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing;
+   ImGui::Begin("##status_bar", nullptr, flags);
+
+   Motherboard* mb = emu_handler_->GetMotherboard();
+   ImDrawList* draw_list = ImGui::GetWindowDrawList();
+   const float h = ImGui::GetTextLineHeight();
+
+   // Power led (CIA-A, PA1)
+   ImVec2 p = ImGui::GetCursorScreenPos();
+   const float led_w = h * 1.4f, led_h = h * 0.5f;
+   draw_list->AddRectFilled(ImVec2(p.x, p.y + (h - led_h) / 2), ImVec2(p.x + led_w, p.y + (h + led_h) / 2),
+      mb->GetLed() ? IM_COL32(255, 40, 40, 255) : IM_COL32(90, 20, 20, 255), 2.0f);
+   ImGui::Dummy(ImVec2(led_w, h));
+   ImGui::SameLine();
+   ImGui::TextUnformatted("Power");
+
+   // Disk drives
+   for (int i = 0; i < 4; i++)
+   {
+      ImGui::SameLine(0, 20);
+      p = ImGui::GetCursorScreenPos();
+      draw_list->AddRectFilled(ImVec2(p.x, p.y + (h - led_h) / 2), ImVec2(p.x + led_w, p.y + (h + led_h) / 2),
+         mb->GetDriveLed(i) ? IM_COL32(40, 255, 40, 255) : IM_COL32(20, 80, 20, 255), 2.0f);
+      ImGui::Dummy(ImVec2(led_w, h));
+      ImGui::SameLine();
+      ImGui::Text("DF%d", i);
+   }
+
+   // Speed percentage
+   ImGui::SameLine(0, 30);
+   const int speed = emu_handler_->GetSpeed();
+   if (speed_percent_ == SpeedControl::UNLIMITED)
+      ImGui::Text("%d %% (max)", speed);
+   else if (speed_percent_ != 100)
+      ImGui::Text("%d %% (%d %%)", speed, speed_percent_);
+   else
+      ImGui::Text("%d %%", speed);
+
+   if (recording_)
+   {
+      ImGui::SameLine(0, 30);
+      ImGui::TextColored(ImVec4(1, 0.3f, 0.3f, 1), "REC");
+   }
+   ImGui::End();
+}

@@ -1,8 +1,0 @@
-<RCC>
-    <qresource prefix="/">
-        <file>Images/led_off.png</file>
-        <file>Images/led_on.png</file>
-        <file>Images/drive_led_off.png</file>
-        <file>Images/drive_led_on.png</file>
-    </qresource>
-</RCC>

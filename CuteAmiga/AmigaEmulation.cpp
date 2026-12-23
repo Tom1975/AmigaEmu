@@ -1,5 +1,6 @@
 ﻿#include "AmigaEmulation.h"
-#include<QDebug>
+#include <cstdarg>
+#include <cstdio>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -299,7 +300,7 @@ void AmigaEmulation::Log(Severity severity, const char* msg...)
    va_start(args, msg);
    vsnprintf(buffer, sizeof(buffer), msg, args);
 
-   qDebug() << buffer;
+   fprintf(stderr, "%s\n", buffer);
 
    va_end(args);
 
