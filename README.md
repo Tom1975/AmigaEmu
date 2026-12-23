@@ -51,7 +51,8 @@ ctest --test-dir build -C Release --output-on-failure
 ## Linux (tested on Ubuntu 24.04 / WSL2)
 
 ```
-sudo apt install build-essential cmake libx11-dev libxext-dev
+sudo apt install build-essential cmake libx11-dev libxext-dev libxcursor-dev libxfixes-dev \
+  libxi-dev libxrandr-dev libxss-dev libxtst-dev
 git submodule update --init googletest openal-soft SDL imgui
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build -j8
@@ -61,8 +62,8 @@ ctest --test-dir build --output-on-failure
 OpenAL is built from the submodule. Without `libpulse-dev` / `libasound2-dev`
 installed it only gets the OSS/WaveFile/Null backends (no audible sound).
 
-SDL3 is built static from its submodule. It needs the X11 headers (`libx11-dev`, `libxext-dev`)
-for a window under X11/WSLg ; add `libwayland-dev libxkbcommon-dev` for native Wayland.
+SDL3 is built static from its submodule. It needs the headers of X11 and its extensions (the `libx*-dev`
+packages above, its configuration fails if one is missing) for a window under X11/WSLg ; add `libwayland-dev libxkbcommon-dev` for native Wayland.
 
 # How to run
 
