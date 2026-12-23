@@ -347,25 +347,17 @@ void Bus::TickDMA()
       case 10:
          dma_used = paula_->DmaAudioTick(3);
          break;
-         // Sprite DMA
-      case 11:
-         dma_used = denise_->DmaSprite(0);
+         // Sprite DMA : sprite n uses $15 + 4n and $17 + 4n. A slot is lost when the bitplane DMA starts earlier
+      case 11: case 12: case 13: case 14: case 15: case 16: case 17: case 18:
+      case 19: case 20: case 21: case 22: case 23: case 24: case 25: case 26:
+      {
+         const unsigned int slot = odd_counter_ - 1 - 11;     // odd_counter_ was incremented
+         const unsigned int cck = 0x15 + slot * 2;
+         const bool bitplane_dma = (dma_control_->dmacon_ & 0x300) == 0x300 && denise_->nb_bitplanes_ > 0;
+         if (!bitplane_dma || cck < first_dma_bitplane)
+            dma_used = denise_->DmaSprite(static_cast<unsigned char>(slot / 2), static_cast<unsigned char>(slot & 1));
          break;
-      case 12:
-      case 13:
-      case 14:
-      case 15:
-      case 16:
-      case 17:
-      case 18:
-      case 19:
-      case 20:
-      case 21:
-      case 22:
-         // Check if bitplane has not a high priority - todo
-         if ((odd_counter_ << 2) < first_dma_bitplane)
-            dma_used = denise_->DmaSprite(odd_counter_ - 11);
-         break;
+      }
       default:
       // Bitplanes (1, 2, 3, 4 for low res, 1, 2 for high res)
          break;

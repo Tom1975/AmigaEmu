@@ -1,12 +1,15 @@
 #include "Denise.h"
 #include "Motherboard.h"
 #include <string.h>
+#include <utility>
 
 //#define COLOR2RGB(col) (unsigned int)((((col>>8)&0xF) << 20) + (((col>>4)&0xF) << 12) + ((col&0xF)<<4))
 #define COLOR2RGB(col) (unsigned int)( (((col>>8)&0xF) << 20)+(((col>>8)&0xF) << 16) + (((col>>4)&0xF) << 12)+(((col>>4)&0xF) << 8) + ((col&0xF)<<4)+((col&0xF)))
 
 
-Denise::Denise() : frame_(nullptr), hpos_counter_(0), current_line_(0), motherboard_(nullptr)
+Denise::Denise() : frame_(nullptr), hpos_counter_(0), lores_h_(0), ham_color_(0), in_vertical_window_(false),
+   diwstrt_(nullptr), diwstop_(nullptr), bitplanes_(nullptr), current_line_(0), motherboard_(nullptr),
+   nb_bitplanes_(0), bplxdat_{}, display_{}, used_display_{}
 {
    Reset();
    for (size_t i = 0; i < 8; i++)
@@ -25,7 +28,13 @@ void Denise::Reset()
    memset(color_, 0, sizeof(color_));
    pixel_counter_ = 0;
    hpos_counter_ = 0;
+   lores_h_ = 0;
+   ham_color_ = 0;
    current_line_ = 0;
+   memset(display_, 0, sizeof(display_));
+   memset(used_display_, 0, sizeof(used_display_));
+   for (size_t i = 0; i < 8; i++)
+      sprites_[i].Reset();
 }
 
 ////////////////////////////////
@@ -44,8 +53,16 @@ void Denise::StrVbl()
 void Denise::StrHor()
 {
    hpos_counter_ = 0;
-   memset(SpriteLine_, 0, sizeof(SpriteLine_));
-   memset(SpriteMask_, 0, sizeof(SpriteMask_));
+   lores_h_ = 0;
+
+   // Vertical display window : VSTART included, VSTOP excluded (V8 of VSTOP is the inverse of V7)
+   const unsigned int vpos = motherboard_ != nullptr ? motherboard_->GetAgnus()->GetVerticalPos() : 0;
+   const unsigned int vstart = *diwstrt_ >> 8;
+   unsigned int vstop = *diwstop_ >> 8;
+   if ((vstop & 0x80) == 0)
+      vstop |= 0x100;
+   in_vertical_window_ = vpos >= vstart && vpos < vstop;
+   ham_color_ = color_[0];
    current_line_++;
 }
 
@@ -72,60 +89,188 @@ void Denise::TickCDACDown()
 {
 
 }
+
+unsigned int Denise::ToRGB(unsigned short col)
+{
+   return COLOR2RGB(col);
+}
+
 ////////////////////////////////
-// RGB
+// Sprites : one lowres position. All the active sprites shift ; the one in front (lowest number) gives the color
+unsigned char Denise::SpritePixel(int h, int& pair)
+{
+   unsigned char bits[8];
+   bool any = false;
+   for (int i = 0; i < 8; i++)
+   {
+      Sprite& sprite = sprites_[i];
+      if (sprite.armed_ && h == sprite.shpos_)
+      {
+         sprite.shift_a_ = sprite.datA_;
+         sprite.shift_b_ = sprite.datB_;
+         sprite.shift_count_ = 16;
+      }
+      bits[i] = 0;
+      if (sprite.shift_count_ > 0)
+      {
+         bits[i] = static_cast<unsigned char>(((sprite.shift_a_ >> 15) & 1) | ((sprite.shift_b_ >> 14) & 2));
+         sprite.shift_a_ <<= 1;
+         sprite.shift_b_ <<= 1;
+         sprite.shift_count_--;
+         any |= bits[i] != 0;
+      }
+   }
+   if (!any)
+      return 0;
+
+   for (int p = 0; p < 4; p++)
+   {
+      const unsigned char even = bits[p * 2];
+      const unsigned char odd = bits[p * 2 + 1];
+      if (sprites_[p * 2 + 1].attached_)
+      {
+         // Attached : 4 bits, colors 16-31
+         const unsigned char value = static_cast<unsigned char>(even | (odd << 2));
+         if (value != 0)
+         {
+            pair = p;
+            return static_cast<unsigned char>(16 + value);
+         }
+      }
+      else if (even != 0 || odd != 0)
+      {
+         pair = p;
+         return static_cast<unsigned char>(16 + p * 4 + (even != 0 ? even : odd));
+      }
+   }
+   return 0;
+}
+
+////////////////////////////////
+// One pixel : playfield(s) and sprite, with the priorities of BPLCON2
+unsigned int Denise::PixelColor(unsigned char raw, unsigned char sprite, int pair)
+{
+   const unsigned short bplcon0 = bitplanes_->bplcon0_;
+   const unsigned short bplcon2 = bitplanes_->bplcon2_;
+   const int pf1_priority = bplcon2 & 0x7;        // Sprite pairs below this value are in front of playfield 1
+   const int pf2_priority = (bplcon2 >> 3) & 0x7;
+
+   if (bplcon0 & 0x400)
+   {
+      // Dual playfield : odd planes are playfield 1 (colors 0-7), even planes playfield 2 (colors 8-15)
+      const unsigned char pf1 = static_cast<unsigned char>((raw & 1) | ((raw >> 1) & 2) | ((raw >> 2) & 4));
+      const unsigned char pf2 = static_cast<unsigned char>(((raw >> 1) & 1) | ((raw >> 2) & 2) | ((raw >> 3) & 4));
+      struct { unsigned char value; unsigned char color; int priority; } layers[2] = {
+         { pf1, pf1, pf1_priority },
+         { pf2, static_cast<unsigned char>(pf2 + 8), pf2_priority },
+      };
+      if (bplcon2 & 0x40)
+      {
+         // PF2PRI : playfield 2 in front
+         std::swap(layers[0], layers[1]);
+      }
+      for (auto& layer : layers)
+      {
+         if (sprite != 0 && pair < layer.priority)
+            return ToRGB(color_[sprite]);
+         if (layer.value != 0)
+            return ToRGB(color_[layer.color]);
+      }
+      return ToRGB(color_[sprite != 0 ? sprite : 0]);
+   }
+
+   const unsigned char index = static_cast<unsigned char>(raw & ((1 << nb_bitplanes_) - 1));
+   unsigned short color;
+   if ((bplcon0 & 0x800) && nb_bitplanes_ >= 5)
+   {
+      // Hold And Modify : planes 5-6 select a register, or modify blue, red or green of the previous pixel
+      const unsigned short value = index & 0xF;
+      switch ((index >> 4) & 3)
+      {
+      case 0: ham_color_ = color_[value]; break;
+      case 1: ham_color_ = static_cast<unsigned short>((ham_color_ & 0xFF0) | value); break;
+      case 2: ham_color_ = static_cast<unsigned short>((ham_color_ & 0x0FF) | (value << 8)); break;
+      case 3: ham_color_ = static_cast<unsigned short>((ham_color_ & 0xF0F) | (value << 4)); break;
+      }
+      color = ham_color_;
+   }
+   else if (index >= 32)
+   {
+      // Extra Half Brite
+      color = (color_[index & 0x1F] >> 1) & 0x777;
+   }
+   else
+   {
+      color = color_[index];
+   }
+
+   // Single playfield : PF2P gives the priority against the sprites
+   if (sprite != 0 && (index == 0 || pair < pf2_priority))
+      return ToRGB(color_[sprite]);
+   return ToRGB(color);
+}
+
+////////////////////////////////
+// RGB : 16 hires pixels, 8 lowres positions. The playfield is shown within the display window only
+// (DIWSTRT / DIWSTOP, horizontal positions in the unit of the sprites).
+// A word written by the bitplane DMA goes to the shifters at the next 16 pixels boundary, and is shown once
 void Denise::GetRGB(unsigned int * display)
 {
-   //todo : handle priority (sprites, dual playfield, etc)
+   const int h = lores_h_ + H_OFFSET;
+   lores_h_ += 8;
 
-   // Todo : get proper number of bit, scaled.
+   const int hstart = *diwstrt_ & 0xFF;
+   const int hstop = 0x100 | (*diwstop_ & 0xFF);
+
    if ((bitplanes_->bplcon0_ & 0x8000) == 0)
    {
       // low res
-      for (int i = 0; i < 16; )
+      for (int i = 0; i < 8; i++)
       {
-         display[i++] = used_display_[pixel_counter_];
-         display[i++] = used_display_[pixel_counter_];
-         pixel_counter_++;
+         int pair = 0;
+         unsigned char sprite = SpritePixel(h + i, pair);
+         unsigned char raw = used_display_[pixel_counter_++];
+         if (!in_vertical_window_ || h + i < hstart || h + i >= hstop)
+            raw = sprite = 0;
+         const unsigned int rgb = PixelColor(raw, sprite, pair);
+         display[i * 2] = rgb;
+         display[i * 2 + 1] = rgb;
       }
-      if (pixel_counter_ == 16)
-      {
-         pixel_counter_ = 0;
-         memcpy(used_display_, display_, 16*sizeof(int));
-      }
-   }
-   
-   else
-   {
-      memcpy(display, display_, sizeof(display_));
-   }
-   //memcpy(display, display_, sizeof(display_));
-
-   
-
-   // handle DIWSTRT, DIWSTOP, DDFSTRT, DDFSTOP
-   /*if (hpos_counter_ > *diwstrt_ && hpos_counter_ < *diwstop_)
-   {
-      bitplanes_->DisplayWord(display);
+      if (pixel_counter_ >= 16)
+         NextWord();
    }
    else
    {
-      // bkg color
-      bitplanes_->DisplayWordBkg(display);
+      // High res : a sprite pixel covers two of them
+      for (int i = 0; i < 8; i++)
+      {
+         int pair = 0;
+         unsigned char sprite = SpritePixel(h + i, pair);
+         unsigned char raw_1 = used_display_[i * 2];
+         unsigned char raw_2 = used_display_[i * 2 + 1];
+         if (!in_vertical_window_ || h + i < hstart || h + i >= hstop)
+            raw_1 = raw_2 = sprite = 0;
+         display[i * 2] = PixelColor(raw_1, sprite, pair);
+         display[i * 2 + 1] = PixelColor(raw_2, sprite, pair);
+      }
+      NextWord();
    }
-   */
+}
+
+// The shifters take the last word fetched, or zeros
+void Denise::NextWord()
+{
+   pixel_counter_ = 0;
+   memcpy(used_display_, display_, sizeof(used_display_));
+   memset(display_, 0, sizeof(display_));
 }
 
 void Denise::SetBplDat(unsigned int bitplane_number, unsigned short data)
 {
-   if (data != 0)
-   {
-      int dbg = 1;
-   }
    bplxdat_[bitplane_number] = data;
    if (bitplane_number == 0)
    {
-      // End : 
+      // End :
       DisplayWord();
    }
 }
@@ -139,182 +284,111 @@ void Denise::DisplayWord()
 {
    for (int i = 0; i < 16; i++)
    {
-      unsigned char color = 0;
-
-      if (bitplanes_->bplcon0_ & 0x400)
-      {
-         // dual playfield
-         unsigned char color_1 = 0;
-         unsigned char color_2 = 0;
-         for (int j = 0; j < nb_bitplanes_; j++)
-         {
-            if (j & 1)
-            {
-               color_2 |= ((bplxdat_[j] >> (15 - i)) & 0x1) ? (1 << (j/2)) : 0;
-            }
-            else
-            {
-               color_1 |= ((bplxdat_[j] >> (15 - i)) & 0x1) ? (1 << (j/2)) : 0;
-            }
-         }
-         if (color_2 == 0 && color_1 == 0)
-         {
-            display_[i] = COLOR2RGB(color_[0]); // ??
-         }
-         else
-         {
-            // Compute color from bitplanes
-            if (bitplanes_->bplcon2_ & 0x40)
-            {
-               // 2 before 1
-               if (color_2 != 0)
-               {
-                  display_[i] = COLOR2RGB(color_[color_2 + 8]);
-               }
-               else
-               {
-                  display_[i] = COLOR2RGB(color_[color_1]);
-               }
-            }
-            else
-            {
-               // 1 before 2
-               if (color_1 != 0)
-               {
-                  display_[i] = COLOR2RGB(color_[color_1]);
-               }
-               else
-               {
-                  display_[i] = COLOR2RGB(color_[color_2 + 8]);
-               }
-
-            }
-         }
-      }
-      else
-      {
-         for (int j = 0; j < nb_bitplanes_; j++)
-         {
-            color |= ((bplxdat_[j] >> (15 - i)) & 0x1) ? (1 << j) : 0;
-         }
-         // Convert color to RGB
-         display_[i] = COLOR2RGB(color_[color]);
-      }
+      unsigned char raw = 0;
+      for (int j = 0; j < nb_bitplanes_ && j < 6; j++)
+         raw |= ((bplxdat_[j] >> (15 - i)) & 0x1) << j;
+      display_[i] = raw;
    }
 }
 
 void Denise::DisplayWordBkg()
 {
-   unsigned int color = COLOR2RGB(color_[0]);
-
-   for (int i = 0; i < 16; i++)
-   {
-      // Convert color to RGB
-      display_[i] = color;
-   }
+   memset(display_, 0, sizeof(display_));
 }
-
 
 void Denise::SetColor(unsigned int colornumber, unsigned short data)
 {
-   color_[colornumber & 0x1F] = data;
+   color_[colornumber & 0x1F] = data & 0xFFF;
 }
 
-bool Denise::DmaSprite(unsigned char sprite_index)
+////////////////////////////////
+// Sprite DMA (Agnus) : two slots per sprite and per line. Control words on the first line after the vertical
+// blanking and on the VSTOP line, data words from VSTART to VSTOP - 1
+bool Denise::DmaSprite(unsigned char index, unsigned char slot)
 {
-   // Update Mask / line from sprite position
-   // Prepare DatA and DatB
+   const unsigned int FIRST_LINE = 25;
+   Sprite& sprite = sprites_[index];
+   const unsigned int vpos = motherboard_->GetAgnus()->GetVerticalPos();
+   if (vpos < FIRST_LINE)
+      return false;
 
-   return false;
-}
-
-
-void Denise::DrawSprites()
-{
-   for (unsigned int i = 0; i < 8; i++)
+   if (slot == 0)
    {
-      // Draw sprite i ?
-      //if (sprites_[i].enabled_)
+      if (vpos == FIRST_LINE)
+         sprite.dma_state_ = Sprite::DMA_CONTROL;
+      else if (sprite.dma_state_ != Sprite::DMA_CONTROL)
       {
-         // Get vstart, hstart, vstop
-         unsigned int addr = sprites_[i].ptr_ & 0x3FFFF; // 18 bits only
-         unsigned short w1 = motherboard_->GetBus()->Read16(addr);
-         unsigned short w2 = motherboard_->GetBus()->Read16(addr + 2);
-         sprites_[i].ptr_ += 4;
-         SetSpriteCtl(i, w2);
-         SetSpritePos(i, w1);
-
-         for (unsigned int l = sprites_[i].svpos_; l < sprites_[i].evpos_ ; l++)
-         {
-            // get buffer
-            unsigned int* line_buffer = frame_->GetFrameBuffer(l*2);
-            unsigned int* line_buffer_2 = frame_->GetFrameBuffer(l * 2+1);
-
-            // get sprite data
-            unsigned short wa = sprites_[i].datA_ = motherboard_->GetBus()->Read16(sprites_[i].ptr_ & 0x3FFFF);
-            sprites_[i].ptr_ += 2;
-            unsigned short wb = sprites_[i].datB_ = motherboard_->GetBus()->Read16(sprites_[i].ptr_ & 0x3FFFF);
-            sprites_[i].ptr_ += 2;
-            sprites_[i].enabled_ = true;
-            // draw 
-            for (int c = 0; c < 16; c++)
-            {
-               // Color 
-               unsigned char b1 = ((wa >> (15 - c)) & 0x1) + (((wb >> (15 - c)) & 0x1) ? 2 : 0);
-               if (b1 != 0)
-               {
-                  // Set proper pixel
-                  unsigned int col = COLOR2RGB(color_[16 + b1]);
-                  line_buffer[(sprites_[i].shpos_ + c) * 2] = col;
-                  line_buffer[(sprites_[i].shpos_ + c) * 2 + 1] = col;
-                  line_buffer_2[(sprites_[i].shpos_ + c) * 2] = col;
-                  line_buffer_2[(sprites_[i].shpos_ + c) * 2+1] = col;
-               }
-            }
-         }
-
+         if (vpos == sprite.evpos_)
+            sprite.dma_state_ = Sprite::DMA_CONTROL;
+         else if (vpos == sprite.svpos_)
+            sprite.dma_state_ = Sprite::DMA_DATA;
       }
+   }
+
+   if ((motherboard_->GetDmaControl()->dmacon_ & 0x220) != 0x220)
+      return false;
+
+   switch (sprite.dma_state_)
+   {
+   case Sprite::DMA_CONTROL:
+   {
+      const unsigned short data = motherboard_->Read16(sprite.ptr_);
+      sprite.ptr_ = (sprite.ptr_ + 2) & 0x7FFFE;
+      if (slot == 0)
+         SetSpritePos(index, data);
+      else
+      {
+         SetSpriteCtl(index, data);
+         sprite.dma_state_ = Sprite::DMA_WAIT;
+      }
+      return true;
+   }
+   case Sprite::DMA_DATA:
+   {
+      const unsigned short data = motherboard_->Read16(sprite.ptr_);
+      sprite.ptr_ = (sprite.ptr_ + 2) & 0x7FFFE;
+      if (slot == 0)
+         SetSpriteDatA(index, data);
+      else
+         SetSpriteDatB(index, data);
+      return true;
+   }
+   default:
+      return false;
    }
 }
 
 void Denise::SetSpriteCtl(size_t index, unsigned short data)
 {
-   sprites_[index].attached_ = (data & 0x80) ? true : false;
-   sprites_[index].evpos_ = ((data >> 8) & 0xFF) | ((data & 0x2) << 7);
-   sprites_[index].shpos_ &= 0x1FE;
-   sprites_[index].shpos_ |= (data & 0x1);
-   sprites_[index].svpos_ &= 0xFF;
-   sprites_[index].svpos_ |= (data & 0x4) << 6;
-
-   sprites_[index].enabled_ = false;
+   Sprite& sprite = sprites_[index];
+   sprite.attached_ = (data & 0x80) != 0;
+   sprite.evpos_ = static_cast<unsigned short>(((data >> 8) & 0xFF) | ((data & 0x2) << 7));
+   sprite.svpos_ = static_cast<unsigned short>((sprite.svpos_ & 0xFF) | ((data & 0x4) << 6));
+   sprite.shpos_ = static_cast<unsigned short>((sprite.shpos_ & 0x1FE) | (data & 0x1));
+   sprite.armed_ = false;
 }
 
 void Denise::SetSpritePos(size_t index, unsigned short data)
 {
-   sprites_[index].shpos_ &= 0x1;
-   sprites_[index].shpos_ |= (data&0xFF)<<1;
-
-   sprites_[index].svpos_ &= 0x100;
-   sprites_[index].svpos_ |= ((data & 0xFF00)>>8);
-
+   Sprite& sprite = sprites_[index];
+   sprite.shpos_ = static_cast<unsigned short>((sprite.shpos_ & 0x1) | ((data & 0xFF) << 1));
+   sprite.svpos_ = static_cast<unsigned short>((sprite.svpos_ & 0x100) | ((data >> 8) & 0xFF));
 }
 
 void Denise::SetSpritePth(size_t index, unsigned short data)
 {
-   sprites_[index].ptr_ &= 0x07FFF;
-   sprites_[index].ptr_ |= (data & 0x7) << 15;
+   sprites_[index].ptr_ = (sprites_[index].ptr_ & 0xFFFF) | ((data & 0x7) << 16);
 }
 
 void Denise::SetSpritePtl(size_t index, unsigned short data)
 {
-   sprites_[index].ptr_ &= 0x38000;
-   sprites_[index].ptr_ |= (data & 0x7FFF);
+   sprites_[index].ptr_ = (sprites_[index].ptr_ & 0x70000) | (data & 0xFFFE);
 }
 
 void Denise::SetSpriteDatA(size_t index, unsigned short data)
 {
    sprites_[index].datA_ = data;
-   sprites_[index].enabled_ = true;
+   sprites_[index].armed_ = true;
 }
 
 void Denise::SetSpriteDatB(size_t index, unsigned short data)
@@ -329,4 +403,9 @@ void Denise::Sprite::Reset()
    shpos_ = 0;
    evpos_ = 0;
    attached_ = false;
+   datA_ = datB_ = 0;
+   armed_ = false;
+   shift_a_ = shift_b_ = 0;
+   shift_count_ = 0;
+   dma_state_ = DMA_IDLE;
 }

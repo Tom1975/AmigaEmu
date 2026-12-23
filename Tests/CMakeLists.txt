@@ -28,6 +28,8 @@ set(SRCS
 	test_audio_output.cpp
 	test_cia.cpp
 	test_keyboard.cpp
+	test_sprites.cpp
+	test_playfield.cpp
 	test_speed.cpp
 	test_memory.cpp
 	test_add.cpp
@@ -41,6 +43,7 @@ set(SRCS
 
 set(HEADERS
 	TestEngineCpu.h
+	DisplayRig.h
 )
 
 add_executable( Tests   ${SRCS} ${HEADERS} )

@@ -109,15 +109,14 @@ void Agnus::TickCCK(bool up)
 
 bool Agnus::WithinWindow(bool hires, bool& fetch)
 {
-   unsigned short hstart = diwstrt_ & 0x7F;
    unsigned short vstart = (diwstrt_ >> 8);
 
    unsigned short hstop = 0x100 | (diwstop_ & 0xFF);
    unsigned short vstop = diwstop_ >> 8;
    if ((vstop & 0x80) == 0) vstop |= 0x100;
 
-   if (((line_counter_ > vstart) && line_counter_ <= vstop && line_counter_ > 0x2C
-      /*&& horizontal_counter_ > (diwstrt_ & 0x7F) && horizontal_counter_ <= hstop*/))
+   // Bitplane DMA on the lines of the display window : VSTART included, VSTOP excluded
+   if (line_counter_ >= vstart && line_counter_ < vstop)
    {
       // Fetch : units of 8 CCK (1 word per bitplane in lowres, 2 in hires) from DDFSTRT.
       // The last one is the first unit starting at DDFSTOP or after (but never after $D8).

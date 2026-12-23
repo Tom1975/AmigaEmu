@@ -156,10 +156,8 @@ bool Bitplanes::DmaTick(unsigned int dmatick)
                return false;
             }
 
-            if ( display)
-               motherboard_->GetDenise()->SetBplDat(bitplane, motherboard_->Read16(bplxpt_[bitplane]));
-            else
-               motherboard_->GetDenise()->DisplayWordBkg();
+            // The display window is applied by Denise
+            motherboard_->GetDenise()->SetBplDat(bitplane, motherboard_->Read16(bplxpt_[bitplane]));
             bplxpt_[bitplane] += 2;
             modulo_pending_ = true;
          }
@@ -167,18 +165,12 @@ bool Bitplanes::DmaTick(unsigned int dmatick)
       else
       {
          in_windows_ = false;
-         // No display : Bakground
-         motherboard_->GetDenise()->DisplayWordBkg();
          return false;
       }
 
       // If last bitplane, prepare data for denise
       return true;
 
-   }
-   else
-   {
-      motherboard_->GetDenise()->DisplayWordBkg();
    }
    return false;
 }

@@ -51,21 +51,29 @@ public:
    void TickCDACDown();
    void SetBplDat(unsigned int bitplane_number, unsigned short data);
 
-   // Get RGB each tick
+   // 16 hires pixels (8 lowres positions)
    void GetRGB(unsigned int * display);
    void SetData(unsigned int bitplane_number, unsigned short data);
    void SetColor(unsigned int colornumber, unsigned short data);
+   unsigned short GetColor(unsigned int colornumber) const { return color_[colornumber & 0x1F]; }
 
    //////////////////////////////////////////////
-   // Sprite
+   // Sprites : registers (written by the CPU, the Copper or the sprite DMA)
    void SetSpriteCtl(size_t index, unsigned short data);
    void SetSpritePos(size_t index, unsigned short data);
    void SetSpritePth(size_t index, unsigned short data);
    void SetSpritePtl(size_t index, unsigned short data);
    void SetSpriteDatA(size_t index, unsigned short data);
    void SetSpriteDatB(size_t index, unsigned short data);
+   unsigned int GetSpritePointer(size_t index) const { return sprites_[index].ptr_; }
 
-   bool DmaSprite(unsigned char sprite_index);
+   // Sprite DMA (Agnus) : slot 0 or 1 of the given sprite on this line. Returns true if the bus is used
+   bool DmaSprite(unsigned char sprite_index, unsigned char slot);
+
+   // Horizontal position (lowres pixels, the unit of SPRxPOS and DIWSTRT) of the first pixel given by the
+   // first GetRGB after the HSync. Calibrated so that the first pixel fetched at DDFSTRT $38 is at $81, the
+   // DIWSTRT of a standard display
+   static const int H_OFFSET = 33;
 
    unsigned short bplxdat_[6];   // 6 Bitplanes registers
    int nb_bitplanes_;
@@ -73,31 +81,33 @@ public:
    void DisplayWord();
    void DisplayWordBkg();
 
-   // HACK !
-   void DrawSprites();
-
 protected:
-   
-   // 
+   // Color of one pixel : playfield (raw bitplane values) and sprite color register (0 : none) of the given pair
+   unsigned int PixelColor(unsigned char raw, unsigned char sprite, int pair);
+   // Sprite pixel at h, shifting the sprites. Returns the color register (16-31) or 0, and the pair
+   unsigned char SpritePixel(int h, int& pair);
+   static unsigned int ToRGB(unsigned short color);
+   void NextWord();
+
    unsigned int current_line_;
 
    unsigned char pixel_counter_;
    unsigned short color_[32];
-   unsigned int display_[16];
-   unsigned int used_display_[16];
+   // Raw bitplane values (6 bits) of the pixels
+   unsigned char display_[16];
+   unsigned char used_display_[16];
 
    DisplayFrame* frame_;
    Bitplanes * bitplanes_;
    Motherboard* motherboard_;
    int hpos_counter_;
+   int lores_h_;              // Lowres position of the next GetRGB
+   unsigned short ham_color_; // HAM : color of the previous pixel
+   bool in_vertical_window_;  // Current line within DIWSTRT / DIWSTOP
 
    // Register link
    unsigned short* diwstrt_;
    unsigned short* diwstop_;
-
-   // Sprite line computation
-   unsigned short SpriteLine_[64];
-   unsigned short SpriteMask_[64];
 
    // Sprite inner data
    class Sprite
@@ -106,15 +116,23 @@ protected:
 
       void Reset();
 
-      bool enabled_;
       unsigned int ptr_;
       unsigned short svpos_;  // start vertical pos
-      unsigned short shpos_;  // start horizontal pos
+      unsigned short shpos_;  // start horizontal pos (lowres pixels)
       unsigned short evpos_;  // end vertical pos
       bool attached_;
 
       unsigned short datA_;
       unsigned short datB_;
+
+      // Denise : armed by SPRxDATA, disarmed by SPRxCTL. The data is loaded in the shifters at HSTART
+      bool armed_;
+      unsigned short shift_a_;
+      unsigned short shift_b_;
+      int shift_count_;
+
+      // Agnus DMA
+      enum DmaState { DMA_IDLE, DMA_CONTROL, DMA_WAIT, DMA_DATA } dma_state_;
    };
 
    Sprite sprites_[8];

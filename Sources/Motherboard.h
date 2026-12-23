@@ -35,6 +35,8 @@ public :
    SoundMixer* GetSoundMixer() { return &sound_mixer_; }
    DiskController* GetDiskController() { return &drive_; }
    Keyboard* GetKeyboard() { return &keyboard_; }
+   // Change the screen (tests)
+   void SetDisplayFrame(DisplayFrame* frame) { frame_ = frame; denise_.SetDisplayFrame(frame); }
    ILogger* GetLogger() { return logger_; }
    Bitplanes * GetBitplanes() { return &bitplanes_; }
    DMAControl* GetDmaControl() { return &dma_control_; }
