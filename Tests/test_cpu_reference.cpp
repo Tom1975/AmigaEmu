@@ -232,3 +232,126 @@ TEST(CpuReference, Durations)
    for (const auto& test : cases)
       EXPECT_EQ(Duration(test.code, test.d0, test.d1), test.clocks) << test.name;
 }
+
+///////////////////////////////////////////////////////////////////////////////////
+// Address error : word access at an odd address
+namespace
+{
+   class AddressErrorTest : public ::testing::Test
+   {
+   protected:
+      static const unsigned int HANDLER = 0x3000;
+
+      // Program at $1000. The handler (vector 3) has only a NOP
+      void Start(const std::vector<unsigned short>& code, unsigned int ssp = 0x8000)
+      {
+         ram_ = engine_.GetRam();
+         memset(ram_, 0, 0x10000);
+         Write32(0, ssp);
+         Write32(4, 0x1000);
+         Write32(3 * 4, HANDLER);
+         unsigned int address = 0x1000;
+         for (unsigned short word : code)
+         {
+            ram_[address++] = static_cast<unsigned char>(word >> 8);
+            ram_[address++] = static_cast<unsigned char>(word);
+         }
+         for (unsigned int a : { HANDLER, HANDLER + 2, 0x2000u, 0x2002u })
+         {
+            ram_[a] = 0x4E;
+            ram_[a + 1] = 0x71;
+         }
+         engine_.GetBus()->MemoryOverlay(false);
+         cpu_ = engine_.Get68k();
+         cpu_->Reset();
+         cpu_->NewOpcodeStopped();
+      }
+      // Runs until an instruction starts at this address
+      bool RunTo(unsigned int address)
+      {
+         for (int i = 0; i < 100000 && !cpu_->IsHalted(); i++)
+         {
+            engine_.GetMotherboard()->TickDebug();
+            if (cpu_->IsSnapshotPoint() && cpu_->GetInstructionAddress() == address)
+               return true;
+         }
+         return false;
+      }
+      void Write32(unsigned int address, unsigned int value)
+      {
+         for (int i = 0; i < 4; i++)
+            ram_[address + i] = static_cast<unsigned char>(value >> (24 - 8 * i));
+      }
+      unsigned int Read16(unsigned int address) { return (ram_[address] << 8) | ram_[address + 1]; }
+      unsigned int Read32(unsigned int address) { return (Read16(address) << 16) | Read16(address + 2); }
+
+      TestEngineCpu engine_;
+      M68k* cpu_ = nullptr;
+      unsigned char* ram_ = nullptr;
+   };
+}
+
+// BRA.S to an odd address : complete stack frame
+TEST_F(AddressErrorTest, Branch)
+{
+   Start({ 0x601D });
+   ASSERT_TRUE(RunTo(HANDLER));
+   const unsigned int ssp = cpu_->GetDataSsp();
+   ASSERT_EQ(ssp, 0x8000u - 14);
+   EXPECT_EQ(Read16(ssp) & 0x1F, 0x16u);           // Read, supervisor program
+   EXPECT_EQ(Read32(ssp + 2), 0x101Fu);            // Address of the access
+   EXPECT_EQ(Read16(ssp + 6), 0x601Du);            // Opcode
+   EXPECT_EQ(Read16(ssp + 8) & 0xFF00, 0x2700u);   // SR
+   EXPECT_EQ(Read32(ssp + 10), 0x1002u);           // PC
+}
+
+// Every way to jump, and the data accesses
+TEST_F(AddressErrorTest, JumpsAndData)
+{
+   const std::vector<std::vector<unsigned short>> programs = {
+      { 0x4EF8, 0x2001 },                          // JMP $2001.W
+      { 0x4EB8, 0x2001 },                          // JSR $2001.W
+      { 0x4879, 0x0000, 0x2001, 0x4E75 },          // PEA $2001 ; RTS
+      { 0x4879, 0x0000, 0x2001, 0x40E7, 0x4E73 },  // PEA $2001 ; MOVE SR,-(A7) ; RTE
+      { 0x3038, 0x2001 },                          // MOVE.W $2001.W,D0
+      { 0x2038, 0x2001 },                          // MOVE.L $2001.W,D0
+      { 0x31C0, 0x4001 },                          // MOVE.W D0,$4001.W
+      { 0x21C0, 0x4001 },                          // MOVE.L D0,$4001.W
+   };
+   for (size_t i = 0; i < programs.size(); i++)
+   {
+      Start(programs[i]);
+      EXPECT_TRUE(RunTo(HANDLER)) << i;
+      EXPECT_EQ(Read32(cpu_->GetDataSsp() + 2), (i < 6) ? 0x2001u : 0x4001u) << i;
+      EXPECT_EQ(Read16(cpu_->GetDataSsp()) & 0x17, (i < 4) ? 0x16u : ((i < 6) ? 0x15u : 0x05u)) << i;
+      EXPECT_EQ(Read32(0x4000), 0u) << i;          // Nothing is written
+   }
+}
+
+// Bytes can be anywhere
+TEST_F(AddressErrorTest, BytesAreAllowed)
+{
+   Start({ 0x1038, 0x2001, 0x11C0, 0x4001, 0x4EF8, 0x2000 });
+   EXPECT_TRUE(RunTo(0x2000));
+   EXPECT_EQ(ram_[0x4001], 0x71);
+}
+
+// Shadow of the Beast : the handler drops the frame and goes on
+TEST_F(AddressErrorTest, HandlerGoesOn)
+{
+   Start({ 0x601D });
+   const unsigned char handler[] = { 0xDE, 0xFC, 0x00, 0x0E, 0x4E, 0xF9, 0x00, 0x00, 0x20, 0x00 };   // ADDA.W #14,A7 ; JMP $2000
+   memcpy(&ram_[HANDLER], handler, sizeof(handler));
+   ASSERT_TRUE(RunTo(0x2000));
+   EXPECT_EQ(cpu_->GetDataSsp(), 0x8000u);
+}
+
+// The frame cannot be stacked : the CPU stops, until a reset
+TEST_F(AddressErrorTest, DoubleFault)
+{
+   Start({ 0x601D }, 0x8001);
+   EXPECT_FALSE(RunTo(HANDLER));
+   EXPECT_TRUE(cpu_->IsHalted());
+   Start({ 0x4EF8, 0x2000 });
+   EXPECT_TRUE(RunTo(0x2000));
+}

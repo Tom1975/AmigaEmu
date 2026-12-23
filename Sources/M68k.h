@@ -16,7 +16,9 @@ public :
    // First clock of an instruction to come, and only a prefetch or the end of a write on the bus : what the CPU does
    // is then known by its registers
    bool IsSnapshotPoint() const;
-   unsigned int GetInstructionAddress() const { return pc_ - (irc_ready_ ? 4 : 2); }
+   unsigned int GetInstructionAddress() const { return pc_ - 4; }
+   // Double fault : stopped until a reset
+   bool IsHalted() const { return current_working_list_ == Halted_; }
 
    // Configuration and pin connections
    void SetBus(Bus* bus);
@@ -273,6 +275,17 @@ protected:
    unsigned int vector_;
 
    unsigned int TRAP(unsigned int vector);
+
+   // Address error : word access at an odd address
+   unsigned int instruction_address_ = 0;   // Instruction being executed
+   unsigned int fault_address_ = 0;
+   unsigned short fault_status_ = 0;        // Bit 4 : read, bit 3 : during an exception, bits 2-0 : function code
+   void AddressError();
+   unsigned int StackFault(unsigned int value, unsigned int size);
+   unsigned int StackFaultOpcode() { return StackFault(ird_, 1); }
+   unsigned int StackFaultAddress() { return StackFault(fault_address_, 2); }
+   unsigned int StackFaultStatus() { return StackFault(fault_status_, 1); }
+   unsigned int Halt() { return false; }
    unsigned int INT();
 
    // JSR : address of the next instruction
@@ -549,6 +562,8 @@ protected:
    static Func SubX_[];
    static Func Swap_[];
    static Func Tas_[];
+   static Func AddressError_[];
+   static Func Halted_[];
    static Func Trap_[];
    static Func Trapv_[];
    static Func Tst_[];
