@@ -38,21 +38,21 @@ void AmigaEmulation::AddUpdateListener(IUpdate* listener)
    listeners_.push_back(listener);
 }
 
-bool AmigaEmulation::Start(const std::string& rom_path, bool start_running)
+bool AmigaEmulation::Start(const std::string& rom_path, bool start_running, bool without_rom)
 {
    current_function_ = &AmigaEmulation::RunRun;
 
-   if (motherboard_->Init(frame_, &hardware_io_, this, &sound_mixer_, rom_path.c_str()))
-   {
-      if (start_running)
-      {
-         Run();
-      }
-      // Create thread with emulation handling
-      emulation_thread_ = std::thread(Begin, this);
-      return true;
-   }
-   return false;
+   const bool rom_ok = motherboard_->Init(frame_, &hardware_io_, this, &sound_mixer_, rom_path.c_str());
+   if (!rom_ok && !without_rom)
+      return false;
+
+   if (!rom_ok)
+      current_function_ = &AmigaEmulation::RunBreak;     // Nothing to run until a ROM is given (PowerOn)
+   else if (start_running)
+      Run();
+   // Create thread with emulation handling
+   emulation_thread_ = std::thread(Begin, this);
+   return rom_ok;
 }
 
 void AmigaEmulation::PushAction(std::function<void()> action)
@@ -215,6 +215,17 @@ unsigned int AmigaEmulation::RunBreak()
 void AmigaEmulation::Reset()
 {
    PushAction(std::bind(&AmigaEmulation::ActionReset, this));
+}
+
+void AmigaEmulation::PowerOn(const std::string& rom_path, unsigned int slow_ram_kb)
+{
+   PushAction([this, rom_path, slow_ram_kb]()
+   {
+      if (!motherboard_->LoadRom(rom_path.c_str()))
+         fprintf(stderr, "Cannot load the ROM %s\n", rom_path.c_str());
+      motherboard_->GetBus()->SetSlowRamSize(slow_ram_kb * 1024);
+      motherboard_->PowerOn();
+   });
 }
 
 void AmigaEmulation::SetSpeed(int percent)

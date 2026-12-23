@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -10,18 +11,21 @@
 #include "Display.h"
 #include "ToolWindows.h"
 #include "KeyMap.h"
+#include "Configuration.h"
+#include "RomInfo.h"
 
 struct SDL_Window;
 struct SDL_Renderer;
 struct SDL_Texture;
 union SDL_Event;
+struct SDL_Gamepad;
 
 // Command line options
 struct LaunchOptions
 {
    bool hide = false;              // No window : run unattended
    bool run = false;               // Start emulation at once (forced with hide)
-   std::string rom_path = "Kickstart 1.2.rom";
+   std::string rom_path;           // Kickstart image (empty : the one of the configuration)
    std::string df0_path;           // Disk to insert in df0
    unsigned int frames = 0;        // Quit after this number of frames (0 : never)
    std::string screenshot_path;    // Save the last frame here when quitting on frame limit
@@ -30,7 +34,7 @@ struct LaunchOptions
    std::string keys;               // Scripted key presses, see KeyMap::ParseScript
    std::vector<unsigned int> shots; // Frames saved as <screenshot>_<frame>.png
    bool dump = false;              // Print the CPU state when quitting on the frame limit
-   unsigned int slow_ram_kb = 512; // Slow RAM at $C00000 (A501 trapdoor expansion), 0 to 512 KB
+   int slow_ram_kb = -1;           // Slow RAM at $C00000 in KB (-1 : the one of the configuration)
 };
 
 // Main window (SDL3 + Dear ImGui) : Amiga screen, menus, status bar and debug windows
@@ -55,6 +59,9 @@ private:
    void DrawScreen(float status_height);
    void DrawStatusBar(float status_height);
    void DrawSpeedPopup();
+   void DrawConfigWindow();
+   void DrawMachineTab();
+   void DrawPortsTab();
 
    // Keyboard
    void HostKey(int scancode, bool down);
@@ -66,6 +73,14 @@ private:
    // Configuration
    void SaveConfig();
    void LoadConfig();
+   // The configuration edited becomes the current one : ports at once, machine by a power cycle
+   void ApplyConfig(const Configuration& config);
+   void ApplyPorts();
+
+   // Joysticks : from the keyboard (keys of the configuration) or the game controller
+   void UpdateJoysticks();
+   bool IsJoystickKey(int scancode) const;
+   void OpenGamepad();
 
    // Actions
    void InsertDisk(const std::string& path);
@@ -73,6 +88,7 @@ private:
    void SetSpeed(int percent);
    void AskInsertDisk();
    void AskRecordSound();
+   void AskRom();
    void ShowDebugger();
 
    // File dialogs answer from any thread : the result is applied by the UI thread
@@ -80,6 +96,7 @@ private:
    void RunPostedActions();
    static void OnOpenDisk(void* userdata, const char* const* filelist, int filter);
    static void OnSaveWav(void* userdata, const char* const* filelist, int filter);
+   static void OnOpenRom(void* userdata, const char* const* filelist, int filter);
 
    LaunchOptions options_;
    bool quit_;
@@ -91,6 +108,18 @@ private:
    int speed_percent_;
    bool recording_;
 
+   // Configuration : saved one, machine running (may come from the command line), copy being edited
+   Configuration config_;
+   Configuration running_;
+   Configuration config_edit_;
+   bool show_config_;
+   bool rom_missing_;              // Started without a valid ROM : waiting for one
+   std::string rom_info_path_;     // ROM described by rom_info_
+   RomInfo rom_info_;
+   int capture_set_;               // Key being chosen (set, action), -1 : none
+   int capture_action_;
+   SDL_Gamepad* gamepad_;
+
    // Window
    SDL_Window* window_;
    SDL_Renderer* renderer_;
@@ -100,6 +129,7 @@ private:
    bool keys_down_[128];          // Amiga keys pressed from the host keyboard
    std::vector<KeyMap::ScriptedKey> scripted_keys_;
    size_t next_scripted_key_;
+   std::atomic<unsigned char> scripted_joystick_[2] = {};   // Joystick actions of the script
    bool open_speed_popup_;
    int custom_speed_;
 

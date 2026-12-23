@@ -1,6 +1,7 @@
 #include "Bus.h"
 #include <cstdio>
 #include <cstring>
+#include <algorithm>
 
 #define SWAP_UINT32(x) (((x) >> 24) | (((x) & 0x00FF0000) >> 8) | (((x) & 0x0000FF00) << 8) | ((x) << 24))
 #define SWAP_UINT16(x) (((x) >> 8) | ((x) << 8))
@@ -181,10 +182,10 @@ void Bus::Tick()
          }
          // Set data on the bus (if from memory)
          unsigned char* real_address = 0;
-         if (address_ > 0xF80000
+         if (address_ >= 0xF80000
             || (memory_overlay_ && address_ < 0x80000))
          {
-            real_address = &rom_[address_ & 0x3FFFF];
+            real_address = &rom_[address_ & 0x7FFFF];
          }
          else if (address_ < 0x200000)
          {
@@ -1037,6 +1038,12 @@ void Bus::SetRW(InOutSignal signal)
    // todo
 }
 
+void Bus::ClearMemory()
+{
+   memset(ram_, 0, sizeof(ram_));
+   std::fill(slow_ram_.begin(), slow_ram_.end(), 0);
+}
+
 void Bus::MemoryOverlay(bool ram)
 {
    memory_overlay_ = ram;
@@ -1046,10 +1053,10 @@ unsigned char Bus::Read8(unsigned int address)
 {
    // todo : add here all the stuff that should prevent from direct reading => OVL signal make the ROM over the RAM
    unsigned char* real_address;
-   if (address > 0xF80000
+   if (address >= 0xF80000
       || (memory_overlay_ && address < 0x80000))
    {
-      real_address = &rom_[address & 0x3FFFF];
+      real_address = &rom_[address & 0x7FFFF];
    }
    else if (SlowRamPtr(address) != nullptr)
    {
@@ -1079,10 +1086,10 @@ void Bus::Write16(unsigned int address, unsigned short data)
 
    // todo : add here all the stuff that should prevent from direct reading => OVL signal make the ROM over the RAM
    void* real_address;
-   if (address > 0xF80000
+   if (address >= 0xF80000
       || (memory_overlay_ && address < 0x80000))
    {
-      real_address = &rom_[address & 0x3FFFF];
+      real_address = &rom_[address & 0x7FFFF];
    }
    else if (SlowRamPtr(address) != nullptr)
    {
@@ -1104,10 +1111,10 @@ unsigned short Bus::Read16(unsigned int address)
 {
    // todo : add here all the stuff that should prevent from direct reading => OVL signal make the ROM over the RAM
    void* real_address;
-   if (address > 0xF80000
+   if (address >= 0xF80000
       || (memory_overlay_ && address < 0x80000))
    {
-      real_address = &rom_[address & 0x3FFFF];
+      real_address = &rom_[address & 0x7FFFF];
    }
    else if (SlowRamPtr(address) != nullptr)
    {
@@ -1130,10 +1137,10 @@ unsigned int Bus::Read32(unsigned int address)
 {
    // todo : add here all the stuff that should prevent from direct reading => OVL signal make the ROM over the RAM
    void* real_address;
-   if (address > 0xF80000
+   if (address >= 0xF80000
       || (memory_overlay_ && address < 0x80000))
    {
-      real_address = &rom_[address & 0x3FFFF];
+      real_address = &rom_[address & 0x7FFFF];
    }
    else if (SlowRamPtr(address) != nullptr)
    {

@@ -30,8 +30,9 @@ public:
    void AddUpdateListener(IUpdate*);
 
    // Start / Stop / Steps
-   // rom_path : Kickstart image. start_running : run at once instead of waiting for the debugger
-   bool Start(const std::string& rom_path = "Kickstart 1.2.rom", bool start_running = false);
+   // rom_path : Kickstart image. start_running : run at once instead of waiting for the debugger.
+   // Returns false if the ROM cannot be loaded : the emulation is then started (stopped) only with without_rom
+   bool Start(const std::string& rom_path = "Kickstart 1.2.rom", bool start_running = false, bool without_rom = false);
    void EndEmulation();
 
    // Access
@@ -43,6 +44,8 @@ public:
    }
    // Main functions
    void Reset();
+   // Power off, new machine (Kickstart, slow RAM), power on. The ROM must be valid (see RomInfo)
+   void PowerOn(const std::string& rom_path, unsigned int slow_ram_kb);
    void Break();
    void Step();
    void Run();

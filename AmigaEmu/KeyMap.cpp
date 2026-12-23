@@ -97,6 +97,14 @@ int KeyMap::FromName(const std::string& name)
          return entry.code;
    }
    // Raw code : $xx or 0xNN
+   // Joystick : J<port><action>, e.g. J2LEFT, J2FIRE
+   static const char* JOYSTICK_ACTIONS[] = { "UP", "DOWN", "LEFT", "RIGHT", "FIRE", "FIRE2" };
+   if (upper.size() > 2 && upper[0] == 'J' && (upper[1] == '1' || upper[1] == '2'))
+   {
+      for (int action = 0; action < 6; action++)
+         if (upper.compare(2, std::string::npos, JOYSTICK_ACTIONS[action]) == 0)
+            return JOYSTICK + (upper[1] - '1') * 8 + action;
+   }
    if (upper.size() > 1 && upper[0] == '$')
       return static_cast<int>(strtol(upper.c_str() + 1, nullptr, 16)) & 0x7F;
    if (upper.size() > 2 && upper[0] == '0' && upper[1] == 'X')

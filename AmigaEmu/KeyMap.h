@@ -7,6 +7,8 @@
 namespace KeyMap
 {
    const int NONE = -1;
+   // Joystick actions in a script : JOYSTICK + port * 8 + bit of ControllerPort (J1UP... J2FIRE2)
+   const int JOYSTICK = 0x100;
 
    // SDL scancode -> Amiga raw code, NONE if not mapped
    int FromScancode(int scancode);

@@ -17,17 +17,19 @@ namespace
          "  -h, --help           Display this help.\n"
          "  -v, --version        Display version information.\n"
          "  --df0 <file>         Disk image to insert in df0.\n"
-         "  --rom <file>         Kickstart ROM image (default : 'Kickstart 1.2.rom').\n"
+         "  --rom <file>         Kickstart ROM image (default : the one of the configuration, 'Kickstart 1.2.rom').\n"
          "  --hide               Do not display any window (implies --run).\n"
          "  --run                Start emulation at once, without waiting for the debugger.\n"
          "  --frames <n>         Quit after <n> emulated frames.\n"
          "  --screenshot <file>  Save the last frame (see --frames) to <file> (png).\n"
-         "  --slow-ram <kb>      Slow RAM at $C00000 in KB : 0, 256 or 512 (default 512, like an A500 with the A501 expansion).\n"
+         "  --slow-ram <kb>      Slow RAM at $C00000 in KB : 0, 256, 512, 1024 or 1536 (default : the configuration, 512).\n"
+         "                       --rom and --slow-ram are not saved. With --hide, the configuration is not used.\n"
          "  --speed <percent>    Emulation speed in %% of a real Amiga, 25 to 1000, or 'max' (no sound).\n"
          "  --wav <file>         Record the sound to <file> (WAV, 44.1 kHz, 16 bits, stereo).\n"
          "  --keys <script>      Press keys at given frames : <frame>:<key>[+<key>...],... e.g. 200:F1,400:ESC,500:LSHIFT+A.\n"
          "                       Keys : A-Z, 0-9, F1-F10, ESC, RETURN, SPACE, TAB, DEL, BACKSPACE, HELP, UP, DOWN, LEFT,\n"
          "                       RIGHT, LSHIFT, RSHIFT, CTRL, LALT, RALT, LAMIGA, RAMIGA, CAPS, KP0-KP9, or $xx (raw code).\n"
+         "                       Joystick : J<port><action>, actions UP, DOWN, LEFT, RIGHT, FIRE, FIRE2 (e.g. J2LEFT+J2FIRE).\n"
          "  --dump               Print the CPU state when the frame limit is reached.\n"
          "  --shots <n,...>      Also save frames n,... to <screenshot>_<n>.png (needs --screenshot).\n",
          program);
@@ -147,12 +149,13 @@ int main(int argc, char* argv[])
       {
          std::string text;
          if (!next_value(text)) return 1;
-         if (!ParseUnsigned(text.c_str(), options.slow_ram_kb) ||
-            (options.slow_ram_kb != 0 && options.slow_ram_kb != 256 && options.slow_ram_kb != 512))
+         unsigned int kb = 0;
+         if (!ParseUnsigned(text.c_str(), kb) || (kb != 0 && kb != 256 && kb != 512 && kb != 1024 && kb != 1536))
          {
-            fprintf(stderr, "Invalid --slow-ram value (0, 256 or 512)\n");
+            fprintf(stderr, "Invalid --slow-ram value (0, 256, 512, 1024 or 1536)\n");
             return 1;
          }
+         options.slow_ram_kb = static_cast<int>(kb);
       }
       else if (arg == "speed")
       {

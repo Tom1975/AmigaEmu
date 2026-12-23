@@ -2,6 +2,7 @@
 
 #include "gtest/gtest.h"
 #include "TestEngineCpu.h"
+#include "ControllerPort.h"
 
 // Lines as input : pulled up, a pressed button pulls its line low
 TEST(Ports, PotButtons)
@@ -29,4 +30,18 @@ TEST(Ports, PotOutput)
    EXPECT_EQ(bus->GetPotGoR(), 0x5500);
    engine.GetHardware()->pot_button_[0][1] = true;
    EXPECT_EQ(bus->GetPotGoR(), 0x5100);
+}
+
+// JOYxDAT of a digital joystick (HRM : right = X1, left = Y1, down = X1 xor X0, up = Y1 xor Y0)
+TEST(Ports, JoystickJoyDat)
+{
+   using namespace ControllerPort;
+   EXPECT_EQ(JoyDat(0), 0x0000);
+   EXPECT_EQ(JoyDat(RIGHT), 0x0003);
+   EXPECT_EQ(JoyDat(DOWN), 0x0001);
+   EXPECT_EQ(JoyDat(RIGHT | DOWN), 0x0002);
+   EXPECT_EQ(JoyDat(LEFT), 0x0300);
+   EXPECT_EQ(JoyDat(UP), 0x0100);
+   EXPECT_EQ(JoyDat(LEFT | UP), 0x0200);
+   EXPECT_EQ(JoyDat(FIRE | FIRE2), 0x0000);
 }

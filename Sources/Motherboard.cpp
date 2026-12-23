@@ -1,4 +1,5 @@
 #include "Motherboard.h"
+#include "RomInfo.h"
 #include <cstdio>
 #include <string>
 #include <cstring>
@@ -74,28 +75,8 @@ bool Motherboard::Init(DisplayFrame* frame, HardwareIO* hardware, ILogger* logge
    paula_.InitLog(logger);
    hardware_ = hardware;
    monitor_.InitScreen(frame);
-   // Load ROM
-   FILE *f = fopen(rom_path, "rb");
-   if (f)
-   {
-      // 256 KB ROMs (Kickstart 1.x) are mirrored to fill the 512 KB area
-      const size_t read = fread(rom_, 1, 512 * 1024, f);
-      fclose(f);
-      if (read == 256 * 1024)
-      {
-         memcpy(&rom_[256 * 1024], rom_, 256 * 1024);
-      }
-      else if (read != 512 * 1024)
-      {
-         if (logger_) logger_->Log(ILogger::Severity::SEV_ERROR, "Invalid ROM size : %s", rom_path);
-         return false;
-      }
-   }
-   else
-   {
-      if (logger_) logger_->Log(ILogger::Severity::SEV_ERROR, "Cannot open ROM : %s", rom_path);
+   if (!LoadRom(rom_path))
       return false;
-   }
 
 #if 0
    // Disassemble the whole
@@ -436,6 +417,27 @@ void Motherboard::Tick()
    CLOSE_CHRONOGRAM_LINES
    counters_++;
    debug_count_ = 0;
+}
+
+// Kickstart image : 256 KB (mirrored) or 512 KB. Taken into account at the next reset
+bool Motherboard::LoadRom(const char* rom_path)
+{
+   std::vector<unsigned char> data;
+   const RomInfo info = RomInfo::Load(rom_path, data);
+   if (!info.valid)
+   {
+      if (logger_) logger_->Log(ILogger::Severity::SEV_ERROR, "Invalid ROM %s : %s", rom_path, info.error.c_str());
+      return false;
+   }
+   memcpy(rom_, data.data(), sizeof(rom_));
+   return true;
+}
+
+// Power cycle : the memory is lost, then reset
+void Motherboard::PowerOn()
+{
+   bus_.ClearMemory();
+   Reset();
 }
 
 void Motherboard::Reset()

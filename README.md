@@ -59,11 +59,27 @@ Launch it. Open "Debug" menu, start "run" on the CPU window.
 The debug windows (CPU, memory, copper, exec, bitplanes, disk drives) are refreshed when the emulation
 stops, when they are opened, or with their "Refresh" button. Their layout is kept in `config/imgui.ini`.
 
+## Configuration
+
+"General > Configuration..." : saved in `config/config.ini` (in the current directory).
+
+* **Machine** : model (Amiga 500, OCS, PAL : the only one emulated for now), Kickstart ROM (its version and
+  checksum are shown ; 256 or 512 KB, not the encrypted Amiga Forever images), slow RAM at `$C00000` (none,
+  512 KB, 1 MB or 1.5 MB). Chip RAM is 512 KB. Changing the machine switches the Amiga off and on.
+* **Controller ports** : port 1 and port 2 take the mouse, nothing, or a joystick driven by the keyboard
+  (key sets A and B) or by the first game controller (d-pad or left stick, A = fire, B = fire 2).
+  Default : mouse in port 1, joystick with keys A (cursor keys, Right Ctrl = fire, Right Alt = fire 2) in port 2.
+  Key set B : numeric keypad 8 / 2 / 4 / 6, 0 = fire, `.` = fire 2. Every key can be changed ; while a port
+  uses a set, its keys no longer reach the Amiga keyboard.
+
+`--rom` and `--slow-ram` change the machine for this run only. With `--hide`, the configuration is not used
+(unattended runs give the same result everywhere).
+
 Command line options :
 
 | Option | Meaning |
 |---|---|
-| `--rom <file>` | Kickstart image (default : `Kickstart 1.2.rom` in the current directory) |
+| `--rom <file>` | Kickstart image (default : the configuration, `Kickstart 1.2.rom` in the current directory) |
 | `--df0 <file>` | ADF to insert in df0 |
 | `--run` | Start emulation at once, without the debugger |
 | `--hide` | No window at all (no display server needed). Implies `--run` |
@@ -71,7 +87,10 @@ Command line options :
 | `--screenshot <file.png>` | Save frame `n` (needs `--frames`) |
 | `--speed <percent>` | Emulation speed, 25 to 1000 % of a real Amiga, or `max` (no sound). Default : last one used, 100 with `--hide` |
 | `--wav <file>` | Record the sound (44.1 kHz, 16 bits, stereo). One emulated second is one second in the file, at any speed |
-| `--slow-ram <kb>` | Slow RAM at `$C00000` : 0, 256 or 512 KB (default 512, an A500 with the A501 trapdoor expansion). Many demos and games expect it |
+| `--slow-ram <kb>` | Slow RAM at `$C00000` : 0, 256, 512, 1024 or 1536 KB (default : the configuration, 512 = an A500 with the A501 trapdoor expansion). Many demos and games expect it |
+| `--keys <script>` | Press keys at given frames, e.g. `200:F1,400:ESC,500:LSHIFT+A`. Joystick : `J2LEFT+J2FIRE` (port, then UP, DOWN, LEFT, RIGHT, FIRE, FIRE2) |
+| `--shots <n,...>` | Also save frames `n,...` as `<screenshot>_<n>.png` |
+| `--dump` | Print the CPU state at the frame limit |
 
 Example (unattended run, 6 s of emulated time) :
 

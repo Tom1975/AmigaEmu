@@ -7,6 +7,8 @@
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlrenderer3.h"
+#include "imgui_stdlib.h"
+#include "ControllerPort.h"
 #include "Settings.h"
 
 namespace
@@ -33,7 +35,12 @@ Application::Application() :
    keys_down_{},
    next_scripted_key_(0),
    open_speed_popup_(false),
-   custom_speed_(100)
+   custom_speed_(100),
+   show_config_(false),
+   rom_missing_(false),
+   capture_set_(-1),
+   capture_action_(-1),
+   gamepad_(nullptr)
 {
    emu_handler_.reset(new AmigaEmulation(&display_));
 }
@@ -90,7 +97,7 @@ int Application::Run(const LaunchOptions& options)
 
 bool Application::InitWindow()
 {
-   if (!SDL_Init(SDL_INIT_VIDEO))
+   if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
    {
       fprintf(stderr, "Cannot initialise SDL : %s\n", SDL_GetError());
       return false;
@@ -145,6 +152,9 @@ void Application::CloseWindow()
 {
    if (window_ == nullptr)
       return;
+   if (gamepad_ != nullptr)
+      SDL_CloseGamepad(gamepad_);
+   gamepad_ = nullptr;
    cpu_window_.reset();
    memory_window_.reset();
    copper_window_.reset();
@@ -199,14 +209,29 @@ bool Application::InitEmulation()
    if (!scripted_keys_.empty() || !options_.shots.empty())
       display_.SetVSyncCallback([this](unsigned int frame) { OnVSync(frame); });
 
-   // Memory configuration : must be set before the Kickstart sizes the memory
-   emu_handler_->GetMotherboard()->GetBus()->SetSlowRamSize(options_.slow_ram_kb * 1024);
+   // Machine : the configuration (the default one for an unattended run), then the command line
+   running_ = options_.hide ? Configuration() : config_;
+   if (!options_.rom_path.empty())
+      running_.rom_path = options_.rom_path;
+   if (options_.slow_ram_kb >= 0)
+      running_.slow_ram_kb = static_cast<unsigned int>(options_.slow_ram_kb);
+   ApplyPorts();
 
-   // Start the emulator thread
-   if (!emu_handler_->Start(options_.rom_path, options_.run || options_.hide))
+   // Memory configuration : must be set before the Kickstart sizes the memory
+   emu_handler_->GetMotherboard()->GetBus()->SetSlowRamSize(running_.slow_ram_kb * 1024);
+
+   // Start the emulator thread. With a window, a missing ROM is chosen in the configuration
+   const bool interactive = !options_.hide;
+   if (!emu_handler_->Start(running_.rom_path, options_.run || options_.hide, interactive))
    {
-      fprintf(stderr, "Cannot start emulation : check ROM file '%s'\n", options_.rom_path.c_str());
-      return false;
+      const std::string message = "Cannot load the Kickstart ROM '" + running_.rom_path + "' : " + RomInfo::FromFile(running_.rom_path).error;
+      fprintf(stderr, "%s\n", message.c_str());
+      if (!interactive)
+         return false;
+      SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "AmigaEmu", (message + "\nChoose a Kickstart in the configuration.").c_str(), window_);
+      rom_missing_ = true;
+      config_edit_ = config_;
+      show_config_ = true;
    }
    return true;
 }
@@ -231,6 +256,7 @@ void Application::SaveConfig()
    settings.SetInt("breakpoints/number", saved);
 
    settings.SetInt("emulation/speed", speed_percent_);
+   config_.Save(settings);
 
    // Disk status (df0-df3)
    if (!df0_path_.empty())
@@ -246,6 +272,7 @@ void Application::LoadConfig()
    settings.Load();
 
    speed_percent_ = settings.GetInt("emulation/speed", 100);
+   config_.Load(settings);
 
    // Breakpoints
    BreakPointHandler* bp_handler = emu_handler_->GetBreakpointHandler();
@@ -348,6 +375,24 @@ void Application::AskInsertDisk()
    SDL_ShowOpenFileDialog(OnOpenDisk, this, window_, filters, 2, df0_path_.empty() ? nullptr : df0_path_.c_str(), false);
 }
 
+void Application::OnOpenRom(void* userdata, const char* const* filelist, int)
+{
+   if (filelist == nullptr || filelist[0] == nullptr)
+      return;
+   Application* app = static_cast<Application*>(userdata);
+   const std::string path = filelist[0];
+   app->PostAction([app, path]() { app->config_edit_.rom_path = path; });
+}
+
+void Application::AskRom()
+{
+   static const SDL_DialogFileFilter filters[] = {
+      { "Kickstart ROM", "rom;ROM;bin;BIN" },
+      { "All files", "*" },
+   };
+   SDL_ShowOpenFileDialog(OnOpenRom, this, window_, filters, 2, config_edit_.rom_path.empty() ? nullptr : config_edit_.rom_path.c_str(), false);
+}
+
 void Application::AskRecordSound()
 {
    static const SDL_DialogFileFilter filters[] = { { "WAV", "wav" } };
@@ -359,6 +404,9 @@ void Application::AskRecordSound()
 /////////////////////////////////////////////////////////////////////////////
 void Application::HostKey(int scancode, bool down)
 {
+   // A key used by an emulated joystick does not reach the Amiga keyboard
+   if (down && IsJoystickKey(scancode))
+      return;
    const int code = KeyMap::FromScancode(scancode);
    if (code == KeyMap::NONE || keys_down_[code] == down)
       return;
@@ -406,6 +454,15 @@ void Application::OnVSync(unsigned int frame)
    while (next_scripted_key_ < scripted_keys_.size() && scripted_keys_[next_scripted_key_].frame <= frame)
    {
       const KeyMap::ScriptedKey& key = scripted_keys_[next_scripted_key_++];
+      if (key.code >= KeyMap::JOYSTICK)
+      {
+         // Joystick of a port : the bits of ControllerPort are in the order of the actions
+         const unsigned int port = ((key.code - KeyMap::JOYSTICK) / 8) & 1;
+         const unsigned char bit = static_cast<unsigned char>(1 << ((key.code - KeyMap::JOYSTICK) % 8));
+         scripted_joystick_[port] = key.pressed ? (scripted_joystick_[port] | bit) : (scripted_joystick_[port] & ~bit);
+         emu_handler_->GetHardwareIO()->SetJoystick(port, scripted_joystick_[port]);
+         continue;
+      }
       keyboard->KeyEvent(static_cast<unsigned char>(key.code), key.pressed);
    }
    if (std::find(options_.shots.begin(), options_.shots.end(), frame) != options_.shots.end())
@@ -443,6 +500,14 @@ void Application::ProcessEvent(const SDL_Event& event)
          InsertDisk(event.drop.data);
       break;
    case SDL_EVENT_KEY_DOWN:
+      // Key chosen for a joystick in the configuration (Escape : no change)
+      if (capture_set_ >= 0)
+      {
+         if (event.key.scancode != SDL_SCANCODE_ESCAPE)
+            config_edit_.keys[capture_set_].scancode[capture_action_] = event.key.scancode;
+         capture_set_ = capture_action_ = -1;
+         break;
+      }
       // The Amiga keyboard has no auto-repeat : the Amiga does it
       if (!event.key.repeat && !ImGui::GetIO().WantCaptureKeyboard)
          HostKey(event.key.scancode, true);
@@ -453,6 +518,18 @@ void Application::ProcessEvent(const SDL_Event& event)
       break;
    case SDL_EVENT_WINDOW_FOCUS_LOST:
       ReleaseAllKeys();
+      break;
+   case SDL_EVENT_GAMEPAD_ADDED:
+      if (gamepad_ == nullptr)
+         OpenGamepad();
+      break;
+   case SDL_EVENT_GAMEPAD_REMOVED:
+      if (gamepad_ != nullptr && SDL_GetGamepadID(gamepad_) == event.gdevice.which)
+      {
+         SDL_CloseGamepad(gamepad_);
+         gamepad_ = nullptr;
+         OpenGamepad();
+      }
       break;
    default:
       break;
@@ -478,11 +555,13 @@ void Application::DrawFrame()
    ImGui_ImplSDL3_NewFrame();
    ImGui::NewFrame();
 
+   UpdateJoysticks();
    DrawMenu();
    const float status_height = ImGui::GetFrameHeight() + ImGui::GetStyle().WindowPadding.y;
    DrawScreen(status_height);
    DrawStatusBar(status_height);
    DrawSpeedPopup();
+   DrawConfigWindow();
 
    cpu_window_->Draw();
    memory_window_->Draw();
@@ -507,6 +586,12 @@ void Application::DrawMenu()
 
    if (ImGui::BeginMenu("General"))
    {
+      if (ImGui::MenuItem("Configuration..."))
+      {
+         config_edit_ = config_;
+         show_config_ = true;
+      }
+      ImGui::Separator();
       if (ImGui::MenuItem("Reset"))
          emu_handler_->Reset();
       if (ImGui::MenuItem("Save config"))

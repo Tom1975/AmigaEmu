@@ -22,6 +22,7 @@ set(SRCS
 	test_disk.cpp
 	test_drive.cpp
 	test_ports.cpp
+	test_rom.cpp
 	test_div_int.cpp
 	test_copper.cpp
 	test_bitplanes.cpp

@@ -1,0 +1,375 @@
+// Configuration : machine (model, Kickstart, memory), controller ports and joystick emulation
+
+#include "Application.h"
+
+#include <SDL3/SDL.h>
+
+#include "imgui.h"
+#include "imgui_stdlib.h"
+#include "ControllerPort.h"
+
+namespace
+{
+   const unsigned char JOYSTICK_BITS[JoystickKeys::ACTION_COUNT] = {
+      ControllerPort::UP, ControllerPort::DOWN, ControllerPort::LEFT, ControllerPort::RIGHT,
+      ControllerPort::FIRE, ControllerPort::FIRE2 };
+
+   // Stick pushed further than this : a direction
+   const Sint16 AXIS_THRESHOLD = 16000;
+
+   const char* SlowRamLabel(unsigned int kb)
+   {
+      switch (kb)
+      {
+      case 0: return "None";
+      case 512: return "512 KB (A501)";
+      case 1024: return "1 MB";
+      case 1536: return "1.5 MB";
+      default: return "?";
+      }
+   }
+
+   int KeySet(PortInput input)
+   {
+      return input == PortInput::KEYS_A ? 0 : input == PortInput::KEYS_B ? 1 : -1;
+   }
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Apply
+/////////////////////////////////////////////////////////////////////////////
+void Application::ApplyConfig(const Configuration& config)
+{
+   config_ = config;
+   SaveConfig();
+
+   running_.port[0] = config_.port[0];
+   running_.port[1] = config_.port[1];
+   running_.keys[0] = config_.keys[0];
+   running_.keys[1] = config_.keys[1];
+   ApplyPorts();
+
+   // New machine : power off, then on
+   if (!config_.SameMachine(running_) || rom_missing_)
+   {
+      running_.model = config_.model;
+      running_.rom_path = config_.rom_path;
+      running_.slow_ram_kb = config_.slow_ram_kb;
+      ReleaseAllKeys();
+      emu_handler_->PowerOn(running_.rom_path, running_.slow_ram_kb);
+      if (rom_missing_)
+      {
+         rom_missing_ = false;
+         emu_handler_->Run();
+      }
+   }
+}
+
+void Application::ApplyPorts()
+{
+   HardwareInterface* hardware = emu_handler_->GetHardwareIO();
+   for (unsigned int port = 0; port < 2; port++)
+   {
+      PortDevice device = PortDevice::JOYSTICK;
+      if (running_.port[port] == PortInput::NONE)
+         device = PortDevice::NONE;
+      else if (running_.port[port] == PortInput::MOUSE)
+         device = PortDevice::MOUSE;
+      hardware->SetPortDevice(port, device);
+   }
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Joysticks
+/////////////////////////////////////////////////////////////////////////////
+bool Application::IsJoystickKey(int scancode) const
+{
+   for (int port = 0; port < 2; port++)
+   {
+      const int set = KeySet(running_.port[port]);
+      if (set < 0)
+         continue;
+      for (int action = 0; action < JoystickKeys::ACTION_COUNT; action++)
+         if (running_.keys[set].scancode[action] == scancode)
+            return true;
+   }
+   return false;
+}
+
+void Application::OpenGamepad()
+{
+   int count = 0;
+   SDL_JoystickID* ids = SDL_GetGamepads(&count);
+   if (ids != nullptr)
+   {
+      if (count > 0)
+         gamepad_ = SDL_OpenGamepad(ids[0]);
+      SDL_free(ids);
+   }
+}
+
+// Every frame of the user interface : state of the joysticks from the keyboard and the game controller
+void Application::UpdateJoysticks()
+{
+   const bool* keys = SDL_GetKeyboardState(nullptr);
+   // Not while typing in a window of the user interface, or choosing a key
+   const bool keyboard = SDL_GetKeyboardFocus() == window_ && !ImGui::GetIO().WantCaptureKeyboard && capture_set_ < 0;
+
+   HardwareInterface* hardware = emu_handler_->GetHardwareIO();
+   for (unsigned int port = 0; port < 2; port++)
+   {
+      unsigned char state = 0;
+      const int set = KeySet(running_.port[port]);
+      if (set >= 0 && keyboard)
+      {
+         for (int action = 0; action < JoystickKeys::ACTION_COUNT; action++)
+            if (keys[running_.keys[set].scancode[action]])
+               state |= JOYSTICK_BITS[action];
+      }
+      else if (running_.port[port] == PortInput::GAMEPAD && gamepad_ != nullptr)
+      {
+         const Sint16 x = SDL_GetGamepadAxis(gamepad_, SDL_GAMEPAD_AXIS_LEFTX);
+         const Sint16 y = SDL_GetGamepadAxis(gamepad_, SDL_GAMEPAD_AXIS_LEFTY);
+         if (SDL_GetGamepadButton(gamepad_, SDL_GAMEPAD_BUTTON_DPAD_UP) || y < -AXIS_THRESHOLD) state |= ControllerPort::UP;
+         if (SDL_GetGamepadButton(gamepad_, SDL_GAMEPAD_BUTTON_DPAD_DOWN) || y > AXIS_THRESHOLD) state |= ControllerPort::DOWN;
+         if (SDL_GetGamepadButton(gamepad_, SDL_GAMEPAD_BUTTON_DPAD_LEFT) || x < -AXIS_THRESHOLD) state |= ControllerPort::LEFT;
+         if (SDL_GetGamepadButton(gamepad_, SDL_GAMEPAD_BUTTON_DPAD_RIGHT) || x > AXIS_THRESHOLD) state |= ControllerPort::RIGHT;
+         if (SDL_GetGamepadButton(gamepad_, SDL_GAMEPAD_BUTTON_SOUTH)) state |= ControllerPort::FIRE;
+         if (SDL_GetGamepadButton(gamepad_, SDL_GAMEPAD_BUTTON_EAST)) state |= ControllerPort::FIRE2;
+      }
+      // Up and down (or left and right) together : impossible with a real stick
+      if ((state & (ControllerPort::UP | ControllerPort::DOWN)) == (ControllerPort::UP | ControllerPort::DOWN))
+         state &= ~(ControllerPort::UP | ControllerPort::DOWN);
+      if ((state & (ControllerPort::LEFT | ControllerPort::RIGHT)) == (ControllerPort::LEFT | ControllerPort::RIGHT))
+         state &= ~(ControllerPort::LEFT | ControllerPort::RIGHT);
+      if (running_.port[port] != PortInput::MOUSE && running_.port[port] != PortInput::NONE)
+         hardware->SetJoystick(port, state | scripted_joystick_[port]);
+   }
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Window
+/////////////////////////////////////////////////////////////////////////////
+void Application::DrawConfigWindow()
+{
+   if (!show_config_)
+      return;
+
+   ImGui::SetNextWindowSize(ImVec2(600, 460), ImGuiCond_FirstUseEver);
+   ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
+   if (!ImGui::Begin("Configuration", &show_config_, ImGuiWindowFlags_NoCollapse))
+   {
+      ImGui::End();
+      return;
+   }
+
+   // Description of the ROM chosen, read again when the path changes
+   if (rom_info_path_ != config_edit_.rom_path)
+   {
+      rom_info_path_ = config_edit_.rom_path;
+      rom_info_ = RomInfo::FromFile(rom_info_path_);
+   }
+
+   const float buttons_height = ImGui::GetFrameHeightWithSpacing() * 2 + ImGui::GetStyle().ItemSpacing.y;
+   if (ImGui::BeginChild("tabs", ImVec2(0, -buttons_height)))
+   {
+      if (ImGui::BeginTabBar("config_tabs"))
+      {
+         if (ImGui::BeginTabItem("Machine"))
+         {
+            DrawMachineTab();
+            ImGui::EndTabItem();
+         }
+         if (ImGui::BeginTabItem("Controller ports"))
+         {
+            DrawPortsTab();
+            ImGui::EndTabItem();
+         }
+         ImGui::EndTabBar();
+      }
+   }
+   ImGui::EndChild();
+
+   ImGui::Separator();
+   const bool power_cycle = !config_edit_.SameMachine(running_) || rom_missing_;
+   if (power_cycle)
+      ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f), "The machine changes : the Amiga will be switched off and on.");
+   else
+      ImGui::TextDisabled("Saved in %s", "config/config.ini");
+
+   ImGui::BeginDisabled(!rom_info_.valid);
+   if (ImGui::Button("OK", ImVec2(100, 0)))
+   {
+      ApplyConfig(config_edit_);
+      show_config_ = false;
+   }
+   ImGui::SameLine();
+   if (ImGui::Button("Apply", ImVec2(100, 0)))
+      ApplyConfig(config_edit_);
+   ImGui::EndDisabled();
+   ImGui::SameLine();
+   if (ImGui::Button("Cancel", ImVec2(100, 0)))
+      show_config_ = false;
+
+   ImGui::End();
+   if (!show_config_)
+      capture_set_ = capture_action_ = -1;
+}
+
+void Application::DrawMachineTab()
+{
+   const float label_width = ImGui::CalcTextSize("Kickstart ROM").x + ImGui::GetStyle().ItemSpacing.x * 2;
+
+   // Model
+   const AmigaModel* current = &Configuration::MODELS[0];
+   for (int i = 0; i < Configuration::MODEL_COUNT; i++)
+      if (config_edit_.model == Configuration::MODELS[i].id)
+         current = &Configuration::MODELS[i];
+   ImGui::AlignTextToFramePadding();
+   ImGui::Text("Model");
+   ImGui::SameLine(label_width);
+   ImGui::SetNextItemWidth(-1);
+   if (ImGui::BeginCombo("##model", current->label))
+   {
+      for (int i = 0; i < Configuration::MODEL_COUNT; i++)
+      {
+         const AmigaModel& model = Configuration::MODELS[i];
+         ImGui::BeginDisabled(!model.supported);
+         if (ImGui::Selectable(model.label, &model == current))
+            config_edit_.model = model.id;
+         ImGui::EndDisabled();
+      }
+      ImGui::EndCombo();
+   }
+   ImGui::Indent(label_width);
+   ImGui::TextDisabled("Chipset OCS (Agnus 8371, Denise 8362), PAL 50 Hz, 68000 at 7.09 MHz");
+   ImGui::Unindent(label_width);
+
+   // Kickstart
+   ImGui::Spacing();
+   ImGui::AlignTextToFramePadding();
+   ImGui::Text("Kickstart ROM");
+   ImGui::SameLine(label_width);
+   const float browse_width = ImGui::CalcTextSize("Browse...").x + ImGui::GetStyle().FramePadding.x * 2;
+   ImGui::SetNextItemWidth(-browse_width - ImGui::GetStyle().ItemSpacing.x);
+   ImGui::InputText("##rom", &config_edit_.rom_path);
+   ImGui::SameLine();
+   if (ImGui::Button("Browse..."))
+      AskRom();
+   ImGui::Indent(label_width);
+   if (!rom_info_.valid)
+      ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", rom_info_.error.c_str());
+   else if (!rom_info_.checksum_ok)
+      ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f), "%s", rom_info_.Description().c_str());
+   else
+      ImGui::TextColored(ImVec4(0.5f, 1.0f, 0.5f, 1.0f), "%s", rom_info_.Description().c_str());
+   if (rom_info_.valid && rom_info_.version >= 36)
+      ImGui::TextDisabled("Kickstart 2.0 and later : not tested with this emulator yet.");
+   ImGui::Unindent(label_width);
+
+   // Memory
+   ImGui::Spacing();
+   ImGui::AlignTextToFramePadding();
+   ImGui::Text("Chip RAM");
+   ImGui::SameLine(label_width);
+   ImGui::Text("512 KB");
+   ImGui::SameLine();
+   ImGui::TextDisabled("(1 MB needs the ECS Agnus)");
+
+   ImGui::AlignTextToFramePadding();
+   ImGui::Text("Slow RAM");
+   ImGui::SameLine(label_width);
+   ImGui::SetNextItemWidth(200);
+   if (ImGui::BeginCombo("##slow", SlowRamLabel(config_edit_.slow_ram_kb)))
+   {
+      for (int i = 0; i < Configuration::SLOW_RAM_SIZE_COUNT; i++)
+      {
+         const unsigned int kb = Configuration::SLOW_RAM_SIZES[i];
+         if (ImGui::Selectable(SlowRamLabel(kb), kb == config_edit_.slow_ram_kb))
+            config_edit_.slow_ram_kb = kb;
+      }
+      ImGui::EndCombo();
+   }
+   ImGui::SameLine();
+   ImGui::TextDisabled("at $C00000");
+
+   ImGui::AlignTextToFramePadding();
+   ImGui::Text("Fast RAM");
+   ImGui::SameLine(label_width);
+   ImGui::TextDisabled("None (not emulated)");
+}
+
+void Application::DrawPortsTab()
+{
+   const float label_width = ImGui::CalcTextSize("Port 2 (joystick)").x + ImGui::GetStyle().ItemSpacing.x * 2;
+
+   for (int port = 0; port < 2; port++)
+   {
+      ImGui::PushID(port);
+      ImGui::AlignTextToFramePadding();
+      ImGui::Text(port == 0 ? "Port 1 (mouse)" : "Port 2 (joystick)");
+      ImGui::SameLine(label_width);
+      ImGui::SetNextItemWidth(260);
+      if (ImGui::BeginCombo("##port", Configuration::PortInputName(config_edit_.port[port])))
+      {
+         for (int i = 0; i < static_cast<int>(PortInput::COUNT); i++)
+         {
+            const PortInput input = static_cast<PortInput>(i);
+            if (ImGui::Selectable(Configuration::PortInputName(input), input == config_edit_.port[port]))
+               config_edit_.port[port] = input;
+         }
+         ImGui::EndCombo();
+      }
+      ImGui::PopID();
+   }
+
+   ImGui::Spacing();
+   ImGui::TextDisabled("Game controller : %s", gamepad_ != nullptr ? SDL_GetGamepadName(gamepad_) : "none connected");
+   ImGui::TextDisabled("D-pad or left stick, A (bottom button) : fire, B (right button) : fire 2");
+
+   // Key sets
+   ImGui::Spacing();
+   ImGui::SeparatorText("Joystick keys");
+   ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+   ImGui::TextWrapped("Click a key, then press the new one (Escape : no change). These keys no longer reach the Amiga keyboard while a port uses their set.");
+   ImGui::PopStyleColor();
+   if (ImGui::BeginTable("keys", 3, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchSame))
+   {
+      ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("Fire 2").x * 1.5f);
+      ImGui::TableSetupColumn("Keys A");
+      ImGui::TableSetupColumn("Keys B");
+      ImGui::TableHeadersRow();
+      for (int action = 0; action < JoystickKeys::ACTION_COUNT; action++)
+      {
+         ImGui::TableNextRow();
+         ImGui::TableNextColumn();
+         ImGui::AlignTextToFramePadding();
+         ImGui::Text("%s", JoystickKeys::ActionName(action));
+         for (int set = 0; set < 2; set++)
+         {
+            ImGui::TableNextColumn();
+            ImGui::PushID(set * 16 + action);
+            const bool capturing = (capture_set_ == set && capture_action_ == action);
+            const char* name = capturing ? "Press a key..." :
+               SDL_GetScancodeName(static_cast<SDL_Scancode>(config_edit_.keys[set].scancode[action]));
+            if (ImGui::Button(name[0] != '\0' ? name : "?", ImVec2(-1, 0)))
+            {
+               capture_set_ = set;
+               capture_action_ = action;
+            }
+            ImGui::PopID();
+         }
+      }
+      ImGui::TableNextRow();
+      ImGui::TableNextColumn();
+      for (int set = 0; set < 2; set++)
+      {
+         ImGui::TableNextColumn();
+         ImGui::PushID(100 + set);
+         if (ImGui::Button("Defaults", ImVec2(-1, 0)))
+            config_edit_.keys[set] = Configuration::DefaultKeys(set);
+         ImGui::PopID();
+      }
+      ImGui::EndTable();
+   }
+}

@@ -66,6 +66,10 @@ public :
    void TickCCKQ(bool up);
 
    void Reset();
+   // Power off then on : memory cleared, then reset
+   void PowerOn();
+   // Kickstart image (256 or 512 KB), used from the next reset
+   bool LoadRom(const char* rom_path);
 
    // Color clocks since power on
    unsigned long long GetCckCount() const { return cck_count_; }

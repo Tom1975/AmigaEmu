@@ -1,5 +1,7 @@
 #pragma once
 
+#include <vector>
+
 #include "CIA8520.h"
 #include "DMAControl.h"
 #include "Paula.h"
@@ -122,12 +124,14 @@ public:
    virtual unsigned char Read8(unsigned int address);
    unsigned char* GetRam() { return ram_; }
 
-   // Slow RAM ("trapdoor" A501 expansion) at $C00000, on the chip bus. 0 = none.
+   // Slow RAM ("trapdoor" A501 expansion) at $C00000, on the chip bus. 0 = none, up to 1.5 MB ($C00000-$D7FFFF)
    static const unsigned int SLOW_RAM_BASE = 0xC00000;
-   static const unsigned int SLOW_RAM_MAX = 512 * 1024;
+   static const unsigned int SLOW_RAM_MAX = 1536 * 1024;
    void SetSlowRamSize(unsigned int size) { slow_ram_size_ = size > SLOW_RAM_MAX ? SLOW_RAM_MAX : size; }
    unsigned int GetSlowRamSize() const { return slow_ram_size_; }
-   unsigned char* GetSlowRam() { return slow_ram_; }
+   unsigned char* GetSlowRam() { return slow_ram_.data(); }
+   // Power off : the memory content is lost
+   void ClearMemory();
    // Pointer to slow RAM for this address, or nullptr if not in slow RAM
    unsigned char* SlowRamPtr(unsigned int address)
    {
@@ -246,7 +250,7 @@ protected:
    unsigned char * rom_;
    // RAM 
    unsigned char ram_[512 * 1024];
-   unsigned char slow_ram_[512 * 1024] = {};
+   std::vector<unsigned char> slow_ram_ = std::vector<unsigned char>(SLOW_RAM_MAX, 0);
    unsigned int slow_ram_size_ = 0;
 
    // todo : for test, but should be replaced by hardware for RAM/ROM selection
