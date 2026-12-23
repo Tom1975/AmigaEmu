@@ -69,6 +69,11 @@ public:
    // Speed really reached, 0 when the emulation is stopped
    int GetSpeed() { return running_ ? speed_control_.GetMeasuredSpeed() : 0; }
 
+   // Snapshot of the machine (see Snapshot.h). done : called by the emulation thread, with an empty error if it worked
+   typedef std::function<void(const std::string& error)> SnapshotDone;
+   void SaveSnapshot(const std::string& path, SnapshotDone done);
+   void LoadSnapshot(const std::string& path, SnapshotDone done);
+
    // Record the sound to a WAV file. An empty path stops the record
    void RecordSound(const std::string& path);
 protected:

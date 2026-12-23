@@ -1,4 +1,5 @@
 #pragma once
+class StateArchive;
 #include "Disk.h"
 #include "ILogger.h"
 #include "CIA8520.h"
@@ -10,6 +11,9 @@ public:
 
    DiskDrive();
    virtual ~DiskDrive();
+
+   // Snapshot : gives every member
+   void SyncState(StateArchive& archive);
 
    void Init(ILogger* log, CIA8520* cia);
    void Reset();
@@ -66,7 +70,7 @@ private:
    char track_;
 
    // Current data
-   unsigned short data_;
+   unsigned short data_ = 0;
 
    // Head position
    size_t head_;

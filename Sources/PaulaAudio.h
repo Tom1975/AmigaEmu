@@ -1,5 +1,5 @@
 #pragma once
-
+class StateArchive;
 // Paula (8364) audio section : the four DMA / CPU driven channels, up to the DAC current output.
 //
 // Reference : Amiga Hardware Reference Manual, chapter 5 ("Audio State Diagram").
@@ -20,6 +20,9 @@ class PaulaAudio
 {
 public:
    static const int NB_CHANNELS = 4;
+
+   // Snapshot : gives every member
+   void SyncState(StateArchive& archive);
    static const unsigned short INT_AUD0 = 0x0080;     // INTREQ bit of the channel 0 (1 to 3 follow)
 
    enum State

@@ -1,5 +1,5 @@
 #pragma once
-
+class StateArchive;
 class Motherboard;
 #include "DMAControl.h"
 
@@ -22,6 +22,9 @@ public:
 
    Blitter();
    virtual ~Blitter();
+
+   // Snapshot : gives every member
+   void SyncState(StateArchive& archive);
 
    //////////////////////////////////////////////
    // Init

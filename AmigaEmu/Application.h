@@ -30,6 +30,8 @@ struct LaunchOptions
    unsigned int frames = 0;        // Quit after this number of frames (0 : never)
    std::string screenshot_path;    // Save the last frame here when quitting on frame limit
    int speed = -1;                 // Speed in %, 0 : as fast as possible, -1 : last one used (100 % with hide)
+   std::string load_snapshot;      // Snapshot loaded at start
+   std::string save_snapshot;      // Snapshot saved when quitting on frame limit
    std::string wav_path;           // Record the sound to this file
    std::string keys;               // Scripted key presses, see KeyMap::ParseScript
    std::vector<unsigned int> shots; // Frames saved as <screenshot>_<frame>.png
@@ -90,6 +92,10 @@ private:
    void AskInsertDisk();
    void AskRecordSound();
    void AskRom();
+   void SaveSnapshot(const std::string& path);
+   void LoadSnapshot(const std::string& path);
+   void AskSaveSnapshot();
+   void AskLoadSnapshot();
    void ShowDebugger();
 
    // File dialogs answer from any thread : the result is applied by the UI thread
@@ -98,9 +104,15 @@ private:
    static void OnOpenDisk(void* userdata, const char* const* filelist, int filter);
    static void OnSaveWav(void* userdata, const char* const* filelist, int filter);
    static void OnOpenRom(void* userdata, const char* const* filelist, int filter);
+   static void OnSaveSnapshot(void* userdata, const char* const* filelist, int filter);
+   static void OnLoadSnapshot(void* userdata, const char* const* filelist, int filter);
 
    LaunchOptions options_;
    bool quit_;
+   int exit_code_ = 0;
+   bool snapshot_requested_ = false;   // --save-snapshot : being written
+   std::string message_;               // In the status bar, until message_end_ (SDL ticks)
+   unsigned long long message_end_ = 0;
 
    // Emulation
    Display display_;

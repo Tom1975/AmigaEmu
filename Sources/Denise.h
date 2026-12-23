@@ -1,4 +1,5 @@
 #pragma once
+class StateArchive;
 #include <cstddef>
 #include "Bitplanes.h"
 #include "DisplayFrame.h"
@@ -10,6 +11,9 @@ class Denise
 public:
    Denise();
    virtual ~Denise();
+
+   // Snapshot : gives every member
+   void SyncState(StateArchive& archive);
 
    // Init
    void Init(Motherboard* motherboard, Bitplanes* bitplanes, unsigned short * diwstrt, unsigned short * diwstop )
@@ -91,8 +95,8 @@ protected:
 
    unsigned int current_line_;
 
-   unsigned char pixel_counter_;
-   unsigned short color_[32];
+   unsigned char pixel_counter_ = 0;
+   unsigned short color_[32] = {};
    // Raw bitplane values (6 bits) of the pixels
    unsigned char display_[16];
    unsigned char used_display_[16];

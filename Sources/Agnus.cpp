@@ -1,4 +1,5 @@
 #include "Agnus.h"
+#include "StateArchive.h"
 #include "Motherboard.h"
 
 Agnus::Agnus() : lof_(0)
@@ -133,4 +134,14 @@ bool Agnus::WithinWindow(bool hires, bool& fetch)
    }
 
    return false;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Snapshot
+void Agnus::SyncState(StateArchive& archive)
+{
+   archive.Tag(0x41474E30);      // AGN0
+   archive.Sync(diwstrt_, diwstop_, ddfstrt_, ddfstop_, bplxpth_, bplxptl_, horizontal_counter_, line_counter_, lof_, hsync_, vsync_, vblank_);
+   copper_.SyncState(archive);
+   blitter_.SyncState(archive);
 }

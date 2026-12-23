@@ -1,4 +1,5 @@
 #include "M68k.h"
+#include "StateArchive.h"
 #include <cstring>
 #include <cstdint>
 #include <cstdio>
@@ -1763,7 +1764,7 @@ unsigned int M68k::OpcodeMulu()
    unsigned short s1 = destination_alu_->GetU16();
    unsigned short s2 = d_[(ird_ >> 9) & 0x7];
 
-   unsigned int result = s1 * s2;
+   unsigned int result = static_cast<unsigned int>(s1) * s2;
    d_[(ird_ >> 9) & 0x7] = result;
 
    sr_ &= 0xFFF0;
@@ -3670,4 +3671,45 @@ unsigned int M68k::OpcodeNop()
    return 0;
 }
 
+/////////////////////////////////////////////////////////////////////////////
+// Snapshot
+bool M68k::IsSnapshotPoint() const
+{
+   const bool waiting = current_waiting_instruction_ == nullptr || current_waiting_instruction_ == &M68k::FetchEnd || current_waiting_instruction_ == &M68k::WriteEnd;
+   const bool next = next_waiting_instruction_ == nullptr || next_waiting_instruction_ == &M68k::FetchEnd || next_waiting_instruction_ == &M68k::WriteEnd;
+   return new_opcode_ != 0 && index_list_ == 0 && current_working_list_ == working_array_[ird_] && waiting && next;
+}
 
+void M68k::SyncState(StateArchive& archive)
+{
+   static const BusOperation OPERATIONS[] = { nullptr, &M68k::BusIdle, &M68k::ReadCycle, &M68k::WriteCycle };
+   static const WaitingInstruction WAITING[] = { nullptr, &M68k::FetchEnd, &M68k::WriteEnd };
+   auto sync_pointer = [&archive](auto& pointer, const auto& list)
+   {
+      const unsigned int count = sizeof(list) / sizeof(list[0]);
+      unsigned int index = 0;
+      while (archive.IsSaving() && index < count && list[index] != pointer)
+         index++;
+      archive.Sync(index);
+      if (index < count)
+         pointer = list[index];
+      else
+         archive.Fail();
+   };
+
+   archive.Tag(0x43505530);      // CPU0
+   archive.Sync(d_, a_, usp_, ssp_, pc_, sr_, irc_, ird_, ir_, int_);
+   archive.Sync(current_state_, current_data_, new_opcode_, idle_clocks_, irc_ready_, write_end_, bus_granted_, current_address_,
+      next_address_, next_data_, next_size_);
+   sync_pointer(current_bus_operation_, OPERATIONS);
+   sync_pointer(next_bus_operation_, OPERATIONS);
+   sync_pointer(current_waiting_instruction_, WAITING);
+   sync_pointer(next_waiting_instruction_, WAITING);
+   if (!archive.IsSaving())
+   {
+      starting_ = false;
+      current_working_list_ = working_array_[ird_];
+      current_function_ = *current_working_list_;
+      index_list_ = 0;
+   }
+}

@@ -1,4 +1,5 @@
 #include "DiskController.h"
+#include "StateArchive.h"
 
 #define LOG(...) if (logger_)logger_->Log(ILogger::Severity::SEV_DEBUG, __VA_ARGS__);
 
@@ -274,4 +275,14 @@ void DiskController::Rotate(unsigned int bits)
    disk_drive_[1].Rotate(bits, sel_1_);
    disk_drive_[2].Rotate(bits, sel_2_);
    disk_drive_[3].Rotate(bits, sel_3_);
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Snapshot
+void DiskController::SyncState(StateArchive& archive)
+{
+   archive.Tag(0x44534330);      // DSC0
+   archive.Sync(mtr_, sel_0_, sel_1_, sel_2_, sel_3_, step_, identification_, identification_index_, chng_);
+   for (DiskDrive& drive : disk_drive_)
+      drive.SyncState(archive);
 }

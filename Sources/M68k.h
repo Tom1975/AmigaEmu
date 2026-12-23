@@ -1,5 +1,5 @@
 #pragma once
-
+class StateArchive;
 #include "Bus.h"
 #include "AddressingModeFactory.h"
 #include "RegisterList.h"
@@ -10,6 +10,13 @@ class M68k
 public :
    M68k();
    virtual ~M68k();
+
+   // Snapshot : gives every member
+   void SyncState(StateArchive& archive);
+   // First clock of an instruction to come, and only a prefetch or the end of a write on the bus : what the CPU does
+   // is then known by its registers
+   bool IsSnapshotPoint() const;
+   unsigned int GetInstructionAddress() const { return pc_ - (irc_ready_ ? 4 : 2); }
 
    // Configuration and pin connections
    void SetBus(Bus* bus);
@@ -76,7 +83,7 @@ protected:
 
 
    // Supervisor Programmer's model
-   unsigned int   usp_;       // User's stack pointer
+   unsigned int   usp_ = 0;       // User's stack pointer
    unsigned int   ssp_;       // Supervision stack pointer
 
    // Internal registers
@@ -125,7 +132,7 @@ protected:
    void Execute();
 
    bool irc_ready_;
-   bool write_end_;
+   bool write_end_ = false;
 
    unsigned int scale_;
 
@@ -152,9 +159,9 @@ protected:
 
    WaitingInstruction next_waiting_instruction_;
    BusOperation next_bus_operation_;
-   unsigned int next_address_;
-   unsigned short next_data_;
-   unsigned int next_size_;
+   unsigned int next_address_ = 0;
+   unsigned short next_data_ = 0;
+   unsigned int next_size_ = 0;
 
    /////////////////////////
    // Generic evaluations

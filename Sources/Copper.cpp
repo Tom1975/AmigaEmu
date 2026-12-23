@@ -1,11 +1,12 @@
 #include <stdio.h>
 
 #include "Copper.h"
+#include "StateArchive.h"
 #include "Motherboard.h"
 
 //#define LOGGER_COPPER
 
-Copper::Copper() : current_state_(NONE), counter_(0xFFFFFFFF), address_1_(0xFFFFFFFF)
+Copper::Copper() : current_state_(NONE), counter_(0), address_1_(0)
 {
    
 }
@@ -266,4 +267,13 @@ void Copper::SetJmp2(unsigned short data)
 void Copper::SetCopIns(unsigned short data)
 {
    instruction_ = data;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Snapshot
+void Copper::SyncState(StateArchive& archive)
+{
+   archive.Tag(0x434F5030);      // COP0
+   archive.Sync(current_state_, counter_, con_, address_1_, address_2_, jmp1_, jmp2_, instruction_, instr_1, instr_2,
+      destination_address_, ram_data_, vp_, hp_, ve_, he_, bfd_);
 }

@@ -31,6 +31,8 @@ namespace
          "                       RIGHT, LSHIFT, RSHIFT, CTRL, LALT, RALT, LAMIGA, RAMIGA, CAPS, KP0-KP9, or $xx (raw code).\n"
          "                       Joystick : J<port><action>, actions UP, DOWN, LEFT, RIGHT, FIRE, FIRE2 (e.g. J2LEFT+J2FIRE).\n"
          "  --dump               Print the CPU state when the frame limit is reached.\n"
+         "  --snapshot <file>    Load a snapshot at start. Same Kickstart as when it was saved.\n"
+         "  --save-snapshot <file>  Save a snapshot when the frame limit is reached.\n"
          "  --shots <n,...>      Also save frames n,... to <screenshot>_<n>.png (needs --screenshot).\n",
          program);
    }
@@ -110,6 +112,14 @@ int main(int argc, char* argv[])
       else if (arg == "wav")
       {
          if (!next_value(options.wav_path)) return 1;
+      }
+      else if (arg == "snapshot")
+      {
+         if (!next_value(options.load_snapshot)) return 1;
+      }
+      else if (arg == "save-snapshot")
+      {
+         if (!next_value(options.save_snapshot)) return 1;
       }
       else if (arg == "keys")
       {

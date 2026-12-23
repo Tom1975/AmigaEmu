@@ -1,4 +1,5 @@
 #pragma once
+class StateArchive;
 #include "DMAControl.h"
 
 class Motherboard;
@@ -10,6 +11,9 @@ public:
 
    Bitplanes();
    virtual ~Bitplanes();
+
+   // Snapshot : gives every member
+   void SyncState(StateArchive& archive);
 
    void Init(Motherboard* motherboard)
    {

@@ -1,4 +1,5 @@
 #include "Denise.h"
+#include "StateArchive.h"
 #include "Motherboard.h"
 #include <string.h>
 #include <utility>
@@ -419,4 +420,15 @@ void Denise::Sprite::Reset()
    shift_a_ = shift_b_ = 0;
    shift_count_ = 0;
    dma_state_ = DMA_IDLE;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Snapshot
+void Denise::SyncState(StateArchive& archive)
+{
+   archive.Tag(0x44454E30);      // DEN0
+   archive.Sync(bplxdat_, nb_bitplanes_, current_line_, pixel_counter_, color_, display_, used_display_, delay_line_, delay_pos_,
+      hpos_counter_, lores_h_, ham_color_, in_vertical_window_);
+   for (Sprite& s : sprites_)
+      archive.Sync(s.ptr_, s.svpos_, s.shpos_, s.evpos_, s.attached_, s.datA_, s.datB_, s.armed_, s.shift_a_, s.shift_b_, s.shift_count_, s.dma_state_);
 }

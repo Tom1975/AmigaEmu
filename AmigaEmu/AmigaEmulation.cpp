@@ -1,4 +1,5 @@
 ﻿#include "AmigaEmulation.h"
+#include "Snapshot.h"
 #include <cstdarg>
 #include <cstdio>
 
@@ -234,6 +235,30 @@ void AmigaEmulation::SetSpeed(int percent)
    {
       speed_control_.SetSpeed(percent);
       motherboard_->GetSoundMixer()->SetSpeed(speed_control_.GetSpeed());
+   });
+}
+
+void AmigaEmulation::SaveSnapshot(const std::string& path, SnapshotDone done)
+{
+   PushAction([this, path, done]()
+   {
+      std::string error;
+      Snapshot::SaveFile(*motherboard_, path, error);
+      motherboard_->FinishTick();
+      done(error);
+   });
+}
+
+void AmigaEmulation::LoadSnapshot(const std::string& path, SnapshotDone done)
+{
+   PushAction([this, path, done]()
+   {
+      std::string error;
+      Snapshot::LoadFile(*motherboard_, path, error);
+      // Stopped in the debugger : shows the new state
+      if (current_function_ == &AmigaEmulation::RunIdle)
+         current_function_ = &AmigaEmulation::RunBreak;
+      done(error);
    });
 }
 

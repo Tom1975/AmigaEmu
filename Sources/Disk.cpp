@@ -1,4 +1,7 @@
 #include "Disk.h"
+#include "StateArchive.h"
+
+#include <vector>
 
 #define LOG(fmt, ...) if (logger_)logger_->Log(ILogger::Severity::SEV_DEBUG, fmt, ##__VA_ARGS__);
 
@@ -397,4 +400,49 @@ bool Disk::LoadADF(unsigned char* buffer, size_t size)
 
 
    return true;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Snapshot. The bits take one byte each in memory, they are packed in the file
+void Disk::SyncState(StateArchive& archive)
+{
+   archive.Tag(0x44534B30);      // DSK0
+   archive.Sync(nb_sides_, valid_);
+   for (Side& side : side_)
+   {
+      size_t nb_tracks = side.nb_tracks_;
+      archive.Sync(nb_tracks);
+      if (!archive.IsOk() || nb_tracks > 100)
+      {
+         archive.Fail();
+         return;
+      }
+      if (!archive.IsSaving())
+      {
+         side.track_ = new Track[nb_tracks];
+         side.nb_tracks_ = nb_tracks;
+      }
+      for (size_t t = 0; t < nb_tracks; t++)
+      {
+         Track& track = side.track_[t];
+         size_t size = track.size_;
+         archive.Sync(size);
+         if (!archive.IsOk() || size > 1000000)
+         {
+            archive.Fail();
+            return;
+         }
+         std::vector<unsigned char> packed((size + 7) / 8);
+         for (size_t i = 0; archive.IsSaving() && i < size; i++)
+            packed[i / 8] |= (track.bitstream_[i] & 1) << (7 - i % 8);
+         archive.Bytes(packed.data(), packed.size());
+         if (!archive.IsSaving())
+         {
+            track.bitstream_ = new unsigned char[size];
+            track.size_ = size;
+            for (size_t i = 0; i < size; i++)
+               track.bitstream_[i] = (packed[i / 8] >> (7 - i % 8)) & 1;
+         }
+      }
+   }
 }

@@ -1,5 +1,5 @@
 #pragma once
-
+class StateArchive;
 #include "ILogger.h"
 #include "DiskDrive.h"
 #include "CIA8520.h"
@@ -10,6 +10,9 @@ public:
 
    DiskController();
    virtual ~DiskController();
+
+   // Snapshot : gives every member
+   void SyncState(StateArchive& archive);
 
    void Init(ILogger* log, CIA8520* cia);
    void Reset();

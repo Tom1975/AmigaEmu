@@ -1,4 +1,5 @@
 #include "Keyboard.h"
+#include "StateArchive.h"
 
 Keyboard::Keyboard() :
    cia_(nullptr), state_(SELF_TEST), counter_(0), current_raw_(0), shift_(0), bits_left_(0),
@@ -181,4 +182,23 @@ void Keyboard::Tick()
       }
       break;
    }
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Snapshot
+void Keyboard::SyncState(StateArchive& archive)
+{
+   std::lock_guard<std::mutex> lock(queue_mutex_);
+   archive.Tag(0x4B455930);      // KEY0
+   archive.Sync(state_, counter_, current_raw_, shift_, bits_left_, power_up_, data_line_low_, handshake_, overflow_);
+   size_t count = queue_.size();
+   archive.Sync(count);
+   if (!archive.IsOk() || count > 256)
+   {
+      archive.Fail();
+      return;
+   }
+   queue_.resize(count);
+   for (unsigned char& code : queue_)
+      archive.Sync(code);
 }

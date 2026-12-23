@@ -13,6 +13,7 @@ What's currently included :
 - All 68000 instructions, with their timings
 - Sound : the 4 voices of Paula, analog filters of the A500, WAV record
 - Noises of the disk drive (motor, head, disk inserted / ejected), from recordings of real drives
+- Snapshots of the whole machine
 - Emulation speed : same as a real Amiga, or from 25 % to the maximum
 - Blitter functions (except filling operation)
 - Copper
@@ -125,6 +126,16 @@ stops, when they are opened, or with their "Refresh" button. Their layout is kep
 `--rom` and `--slow-ram` change the machine for this run only. With `--hide`, the configuration is not used
 (unattended runs give the same result everywhere).
 
+## Snapshots
+
+"General > Snapshot", or Shift+F12 (save) and F12 (load) for the quick one, `config/quick.uss`. The whole machine is
+saved, with the disk and what was written on it : it then goes on exactly as it would have. The same Kickstart must be
+running to load it.
+
+The files use the container of the UAE state files (`.uss`), with an additional part for the exact state of the chips.
+There is no exchange with other emulators yet : their snapshots have no such part and are refused, and these ones only
+have the CPU and the memory in the standard parts, not the chips.
+
 Command line options :
 
 | Option | Meaning |
@@ -140,6 +151,8 @@ Command line options :
 | `--slow-ram <kb>` | Slow RAM at `$C00000` : 0, 256, 512, 1024 or 1536 KB (default : the configuration, 512 = an A500 with the A501 trapdoor expansion). Many demos and games expect it |
 | `--keys <script>` | Press keys at given frames, e.g. `200:F1,400:ESC,500:LSHIFT+A`. Joystick : `J2LEFT+J2FIRE` (port, then UP, DOWN, LEFT, RIGHT, FIRE, FIRE2) |
 | `--shots <n,...>` | Also save frames `n,...` as `<screenshot>_<n>.png` |
+| `--snapshot <file>` | Load a snapshot at start |
+| `--save-snapshot <file>` | Save a snapshot when the frame limit is reached |
 | `--dump` | Print the CPU state at the frame limit |
 
 Example (unattended run, 6 s of emulated time) :

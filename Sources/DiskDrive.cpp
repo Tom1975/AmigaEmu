@@ -1,4 +1,5 @@
 #include "DiskDrive.h"
+#include "StateArchive.h"
 
 //#define LOG(x) if (logger_)logger_->Log(ILogger::SEV_DEBUG, x);
 #define LOG(fmt, ...) if (logger_)logger_->Log(ILogger::Severity::SEV_DEBUG, fmt, ##__VA_ARGS__);
@@ -181,3 +182,28 @@ unsigned short DiskDrive::ReadAndAdvance()
    return data;
 }
 
+/////////////////////////////////////////////////////////////////////////////
+// Snapshot
+void DiskDrive::SyncState(StateArchive& archive)
+{
+   archive.Tag(0x44525630);      // DRV0
+   bool motor = motor_;
+   unsigned int spin_up = spin_up_;
+   archive.Sync(side_, track_, data_, head_, motor, spin_up, connected_, chng_, dir_, index_, wprot_);
+   Motor(motor);                 // For the sound too
+   spin_up_ = spin_up;
+
+   // The disk itself, with what was written on it. No insertion noise
+   bool disk = disk_inserted_ != nullptr;
+   archive.Sync(disk);
+   if (!archive.IsSaving())
+   {
+      delete disk_inserted_;
+      disk_inserted_ = disk && archive.IsOk() ? new Disk : nullptr;
+   }
+   if (disk_inserted_ != nullptr)
+   {
+      disk_inserted_->Init(logger_);
+      disk_inserted_->SyncState(archive);
+   }
+}
