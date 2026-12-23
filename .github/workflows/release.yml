@@ -28,9 +28,15 @@ jobs:
     needs: check
     uses: ./.github/workflows/ci.yml
 
+  # Optional : the release is made without it if it fails, or if no machine is available
+  macos:
+    needs: check
+    uses: ./.github/workflows/macos.yml
+
   release:
     name: Publish
-    needs: ci
+    needs: [ci, macos]
+    if: ${{ always() && needs.ci.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

@@ -37,10 +37,10 @@ git submodules, nothing to install.
 
 Every push on `develop` or `master` and every pull request is built and tested by GitHub Actions
 (`.github/workflows/ci.yml`) : Windows, Linux, macOS, and the tests under AddressSanitizer / UBSan. The
-packages can be downloaded from the page of each run.
+packages can be downloaded from the page of each run. macOS has its own workflow (`macos.yml`).
 
 A tag pushed on `master` runs the same checks, then publishes a
-[release](https://github.com/Tom1975/AmigaEmu/releases) with the Windows, Linux and macOS packages
+[release](https://github.com/Tom1975/AmigaEmu/releases) with the Windows and Linux packages, and the macOS one if it could be built
 (`.github/workflows/release.yml`) :
 
 ```

@@ -82,32 +82,6 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
 
-  macos:
-    name: macOS (Apple Silicon, Release)
-    runs-on: macos-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: true
-      - name: Configure
-        run: >
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-          -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DALSOFT_REQUIRE_COREAUDIO=ON
-      - name: Build
-        run: cmake --build build --parallel
-      - name: Test
-        run: ctest --test-dir build --output-on-failure
-      - name: Package
-        run: sh .github/package-unix.sh build/AmigaEmu "$VERSION" macos-arm64 dist
-      - name: Run the package
-        run: python3 .github/smoke-test.py dist/*.tar.gz
-      - uses: actions/upload-artifact@v7
-        with:
-          name: AmigaEmu-macos-arm64
-          path: dist/*.tar.gz
-          if-no-files-found: error
-
   sanitizers:
     name: Linux (tests, ASan + UBSan)
     runs-on: ubuntu-24.04
