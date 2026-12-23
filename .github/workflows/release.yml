@@ -1,0 +1,54 @@
+name: Release
+
+# A tag on master : full CI, then a GitHub release with the Windows build
+on:
+  push:
+    tags: ['**']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Tag is on master
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Check
+        run: |
+          git fetch --quiet origin +refs/heads/master:refs/remotes/origin/master
+          if ! git merge-base --is-ancestor HEAD origin/master; then
+            echo "::error::$GITHUB_REF_NAME is not on master : no release"
+            exit 1
+          fi
+
+  ci:
+    needs: check
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Publish
+    needs: ci
+    runs-on: windows-2022
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: AmigaEmu-windows-x64
+          path: bin
+      - name: Package
+        shell: pwsh
+        run: ./.github/package-windows.ps1 -BinDir bin -Version $env:TAG -OutDir dist
+      - name: Create the release
+        shell: bash
+        run: gh release create "$TAG" dist/*.zip --verify-tag --title "AmigaEmu $TAG" --generate-notes

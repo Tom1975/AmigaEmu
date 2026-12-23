@@ -39,6 +39,16 @@ Every push on `develop` or `master` and every pull request is built and tested b
 (`.github/workflows/ci.yml`) : Windows, Linux, and the tests under AddressSanitizer / UBSan. The Windows
 executable can be downloaded from the page of each run.
 
+A tag pushed on `master` runs the same checks, then publishes a
+[release](https://github.com/Tom1975/AmigaEmu/releases) with the Windows build
+(`.github/workflows/release.yml`) :
+
+```
+git fetch Origin
+git tag v0.1.0 Origin/master
+git push Origin v0.1.0
+```
+
 ## Windows (Visual Studio 2022)
 
 ```
