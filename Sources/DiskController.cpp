@@ -243,6 +243,12 @@ void DiskController::Spin()
       disk_drive_[i].Spin();
 }
 
+void DiskController::WriteNextWord(unsigned short data)
+{
+   if (mtr_)
+      disk_drive_[0].WriteAndAdvance(data);
+}
+
 unsigned short DiskController::ReadNextWord()
 {
    // Get next word on the current drive / track, and make the head advance

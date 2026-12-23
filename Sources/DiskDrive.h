@@ -41,6 +41,8 @@ public:
    bool GetWPROT() { return wprot_; }
 
    unsigned short ReadAndAdvance();
+   // Write 16 MFM bits under the head (nothing on a protected disk), the disk turns
+   void WriteAndAdvance(unsigned short data);
    unsigned char Advance();
    // The disk turns by itself while the motor is on. index_pin : the drive is selected, its index pulse reaches the CIA
    void Rotate(unsigned int bits, bool index_pin);

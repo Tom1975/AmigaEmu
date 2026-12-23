@@ -126,6 +126,24 @@ void DiskDrive::Rotate(unsigned int bits, bool index_pin)
    if (index_pin && cia_ != nullptr) cia_->Flag(index_);
 }
 
+void DiskDrive::WriteAndAdvance(unsigned short data)
+{
+   if (disk_inserted_ == nullptr) return;
+   Track& track = disk_inserted_->side_[side_].track_[track_];
+   if (track.size_ == 0) return;
+
+   for (int i = 15; i >= 0; i--)
+   {
+      if (!wprot_)
+         track.bitstream_[head_] = (data >> i) & 1;
+      if (++head_ >= track.size_)
+         head_ = 0;
+      index_ = (head_ == 0);
+      if (cia_ != nullptr)
+         cia_->Flag(index_);
+   }
+}
+
 unsigned short DiskDrive::ReadAndAdvance()
 {
    unsigned short data = 0;

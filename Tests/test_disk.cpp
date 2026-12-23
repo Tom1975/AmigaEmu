@@ -163,3 +163,64 @@ TEST(Disk, IndexPulse)
       ASSERT_LT(duration, 709379 * 103 / 100);
    }
 }
+
+// Disk DMA write (DSKLEN bit 14) : the words in memory are written under the head, then read back with
+// a DMA read synchronised on $4489
+TEST(Disk, DmaWriteThenRead)
+{
+   TestEngineCpu engine;
+   const unsigned char loop[] = { 0x60, 0xFE };     // BRA.S *
+   engine.RunOpcode(loop, sizeof(loop), 1);
+   Motherboard* motherboard = engine.GetMotherboard();
+   std::vector<unsigned char> adf(kAdfSize);
+   Disk* disk = new Disk;
+   ASSERT_TRUE(disk->LoadADF(adf.data(), adf.size()));
+   motherboard->GetDiskController()->GetDiskDrive(0)->InsertDisk(disk);
+   CIA8520* cia = motherboard->GetCiaB();
+   cia->Out(3, 0xFF);
+   cia->Out(1, 0x7F);        // Motor on
+   cia->Out(1, 0x77);        // DF0 selected
+
+   // A whole track (6400 words) : a gap, the sync, a pattern, a gap
+   unsigned char* ram = engine.GetRam();
+   const unsigned int SOURCE = 0x10000, DEST = 0x20000, WORDS = 6400;
+   for (unsigned int i = 0; i < WORDS; i++)
+   {
+      const unsigned short w = (i < 8 || i > 64) ? 0xAAAA : (i == 8) ? 0x4489 : static_cast<unsigned short>(0x1234 + i * 0x0101);
+      ram[SOURCE + i * 2] = w >> 8;
+      ram[SOURCE + i * 2 + 1] = w & 0xFF;
+   }
+   auto run_dma = [&]()
+   {
+      for (int i = 0; i < 1500000; i++)
+      {
+         motherboard->Tick();
+         if ((i & 63) == 0 && (motherboard->GetPaula()->GetIntReqR() & 0x2)) return true;
+      }
+      return false;
+   };
+   Bus* bus = motherboard->GetBus();
+   bus->SetRGA(0x96, 0x8210);                    // DMAEN | DSKEN
+   bus->SetRGA(0x9E, 0x7F00);                    // ADKCON : clear
+   bus->SetRGA(0x9E, 0x9100);                    // MFM, no word sync
+   bus->SetRGA(0x20, SOURCE >> 16);
+   bus->SetRGA(0x22, SOURCE & 0xFFFF);
+   bus->SetRGA(0x24, 0xC000 | WORDS);
+   bus->SetRGA(0x24, 0xC000 | WORDS);
+   ASSERT_TRUE(run_dma());
+   bus->SetRGA(0x24, 0x4000);
+   bus->SetRGA(0x9C, 0x0002);
+
+   bus->SetRGA(0x9E, 0x9500);                    // MFM, word sync
+   bus->SetRGA(0x7E, 0x4489);
+   bus->SetRGA(0x20, DEST >> 16);
+   bus->SetRGA(0x22, DEST & 0xFFFF);
+   bus->SetRGA(0x24, 0x8000 | 8);
+   bus->SetRGA(0x24, 0x8000 | 8);
+   ASSERT_TRUE(run_dma());
+   for (unsigned int i = 0; i < 8; i++)
+   {
+      const unsigned short w = static_cast<unsigned short>((ram[DEST + i * 2] << 8) | ram[DEST + i * 2 + 1]);
+      EXPECT_EQ(w, static_cast<unsigned short>(0x1234 + (i + 9) * 0x0101)) << i;
+   }
+}

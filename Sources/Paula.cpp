@@ -120,7 +120,22 @@ bool Paula::DmaDiskTick()
 {
    // During DMA, if (adkcon_ & 0x400) => DMA transfert begin with sync.
    // If dma, do it
-   //dsk_dat_ = disk_controller_->ReadNextWord();
+   // Write : the words are read from memory and written on the disk from the current position of the head
+   if ((dsk_byte_ & 0x6000) == 0x6000)
+   {
+      unsigned short length = dsklen_ & 0x3FFF;
+      disk_controller_->WriteNextWord(bus_->Read16(dsk_dma_pt_));
+      dsk_dma_pt_ += 2;
+      length -= 1;
+      dsklen_ = (dsklen_ & 0xC000) | length;
+      if (length == 0)
+      {
+         dsk_byte_ &= ~0x6000;
+         Int(0x2);
+      }
+      return true;
+   }
+
    if (dsk_byte_ & 0x4000)
    {
       // Read next word to data
@@ -222,12 +237,17 @@ void Paula::SetDskLen(unsigned short dsklen)
    if (dsklen_&dsklen & 0x8000)
    {
       // Double length setting : DMA can start
-      if ((dma_control_->dmacon_ & 0x210) == 0x210)
+      if ((dma_control_->dmacon_ & 0x210) == 0x210 && (dsklen & 0x3FFF) != 0)
       {
-         // Start DMA !
+         // Start DMA ! DSKBYTR : DMAON, DISKWRITE
          sync_ok_ = ((adkcon_ & 0x400) == 0);
-         dsk_byte_ |= 0x4000;
+         dsk_byte_ = (dsk_byte_ & ~0x2000) | 0x4000 | (dsklen & 0x4000 ? 0x2000 : 0);
       }
+   }
+   else if ((dsklen & 0x8000) == 0)
+   {
+      // DMA off
+      dsk_byte_ &= ~0x6000;
    }
    dsklen_ = dsklen;
 }
