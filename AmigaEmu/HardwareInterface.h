@@ -14,6 +14,7 @@ public:
    // JOYDAT
    virtual unsigned short JoyDat0();
    virtual unsigned short JoyDat1();
+   virtual bool GetPotButton(unsigned int port, bool pin_9);
 
    // API
    void SetMouvePos(int x, int y);

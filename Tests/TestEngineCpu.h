@@ -24,6 +24,10 @@ public:
 
    virtual unsigned short JoyDat0() { return 0; }
    virtual unsigned short JoyDat1() { return 0; }
+   virtual bool GetPotButton(unsigned int port, bool pin_9) { return pot_button_[port & 1][pin_9 ? 1 : 0]; }
+
+   // Buttons pressed on the POT lines : [port][pin 9]
+   bool pot_button_[2][2] = {};
 
 
 protected:
@@ -66,6 +70,7 @@ public:
 
    M68k* Get68k() { return motherboard_->GetCpu(); }
    Motherboard* GetMotherboard() { return motherboard_; }
+   HardwareInterface* GetHardware() { return &hardware_interface_; }
    Bus* GetBus() { return motherboard_->GetBus(); }
    unsigned char* GetRam() { return motherboard_->GetBus()->GetRam(); }
 

@@ -39,6 +39,14 @@ void HardwareInterface::MouseClick(int button, bool down)
    // capture mouse
 }
 
+// Mouse : right button on pin 9, middle button on pin 5
+bool HardwareInterface::GetPotButton(unsigned int port, bool pin_9)
+{
+   if (port == 0)
+      return pin_9 ? port_1_button_[1] : port_1_button_[2];
+   return pin_9 ? port_2_button_[1] : port_2_button_[2];
+}
+
 unsigned short HardwareInterface::JoyDat0()
 {
    return (((y_ ) & 0xFF) << 8) | ((x_ ) & 0xFF);

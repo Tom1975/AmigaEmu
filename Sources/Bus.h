@@ -33,6 +33,10 @@ public:
    }
    void InitLog(ILogger* log) { logger_ = log; }
 
+   // POT lines : POTGO (output enable and data of the 4 lines), POTGOR
+   void SetPotGo(unsigned short data) { potgo_ = data & 0xFF00; }
+   unsigned short GetPotGoR();
+
    void Reset();
 
    void Tick();         // Handle main bus access
@@ -266,6 +270,8 @@ protected:
    unsigned int odd_counter_;
 
    unsigned char register_trace_[0x200];
+
+   unsigned short potgo_ = 0;
 
    // Hardware interface 
    HardwareIO * hardware_;

@@ -28,7 +28,7 @@ Application::Application() :
    window_(nullptr),
    renderer_(nullptr),
    screen_texture_(nullptr),
-   mouse_buttons_{ false, false },
+   mouse_buttons_{ false, false, false },
    keys_down_{},
    next_scripted_key_(0),
    open_speed_popup_(false),
@@ -627,15 +627,16 @@ void Application::DrawScreen(float status_height)
    ImGui::Image(ImTextureRef((ImTextureID)(intptr_t)screen_texture_), size, ImVec2(0, 0),
       ImVec2(static_cast<float>(SCREEN_WIDTH) / Display::WIDTH, static_cast<float>(SCREEN_HEIGHT) / Display::HEIGHT));
 
-   // Mouse : position in Amiga pixels, buttons while over the screen
+   // Mouse : position in Amiga pixels, buttons while over the screen (left, right, middle)
+   static const ImGuiMouseButton MOUSE_BUTTONS[3] = { ImGuiMouseButton_Left, ImGuiMouseButton_Right, ImGuiMouseButton_Middle };
    HardwareInterface* hardware_io = emu_handler_->GetHardwareIO();
    const ImGuiIO& io = ImGui::GetIO();
    if (ImGui::IsItemHovered())
    {
       hardware_io->SetMouvePos(static_cast<int>((io.MousePos.x - pos.x) / scale), static_cast<int>((io.MousePos.y - pos.y) / scale));
-      for (int b = 0; b < 2; b++)
+      for (int b = 0; b < 3; b++)
       {
-         const ImGuiMouseButton button = (b == 0) ? ImGuiMouseButton_Left : ImGuiMouseButton_Right;
+         const ImGuiMouseButton button = MOUSE_BUTTONS[b];
          if (ImGui::IsMouseClicked(button) && !mouse_buttons_[b])
          {
             mouse_buttons_[b] = true;
@@ -643,9 +644,9 @@ void Application::DrawScreen(float status_height)
          }
       }
    }
-   for (int b = 0; b < 2; b++)
+   for (int b = 0; b < 3; b++)
    {
-      const ImGuiMouseButton button = (b == 0) ? ImGuiMouseButton_Left : ImGuiMouseButton_Right;
+      const ImGuiMouseButton button = MOUSE_BUTTONS[b];
       if (mouse_buttons_[b] && !ImGui::IsMouseDown(button))
       {
          mouse_buttons_[b] = false;

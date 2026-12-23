@@ -96,7 +96,7 @@ private:
    SDL_Renderer* renderer_;
    SDL_Texture* screen_texture_;
    std::vector<unsigned int> frame_pixels_;
-   bool mouse_buttons_[2];
+   bool mouse_buttons_[3];
    bool keys_down_[128];          // Amiga keys pressed from the host keyboard
    std::vector<KeyMap::ScriptedKey> scripted_keys_;
    size_t next_scripted_key_;

@@ -450,10 +450,7 @@ void Bus::DmaOperationMemory::DoDma ()
             word_of_data = paula_->GetAdkCon();
             break;
          case 0x16:     // POTGOR
-            {
-               word_of_data = 0xFF00; // 
-            }
-            
+            word_of_data = bus_->GetPotGoR();
             break;
          case 0x01A:    // DSKBYTR
             word_of_data = paula_->GetDskByte();
@@ -577,8 +574,8 @@ void Bus::SetRGA(unsigned short addr, unsigned short data)
       case 0x32:  // SERPER
          paula_->SetSerPer(data);
          break;
-      case 0x34:  // POTGOT TODO
-         // todo
+      case 0x34:  // POTGO (START of the pot counters : TODO)
+         SetPotGo(data);
          break;
          // JOYTEST TODO
          // STREQU TODO
@@ -1008,6 +1005,24 @@ void Bus::SetRGA(unsigned short addr, unsigned short data)
          break;
       }
    }
+}
+
+// POTGOR : each line (bits 8-15 : DATLX, OUTLX, DATLY, OUTLY, DATRX, OUTRX, DATRY, OUTRY) is pulled up,
+// or driven by POTGO when set as output. A pressed button pulls it low. The OUTxx bits read as 0
+unsigned short Bus::GetPotGoR()
+{
+   unsigned short value = 0;
+   for (unsigned int line = 0; line < 4; line++)
+   {
+      const unsigned short dat = 0x100 << (line * 2);
+      const unsigned short out = dat << 1;
+      bool high = (potgo_ & out) ? (potgo_ & dat) != 0 : true;
+      if (hardware_ != nullptr && hardware_->GetPotButton(line / 2, (line & 1) != 0))
+         high = false;
+      if (high)
+         value |= dat;
+   }
+   return value;
 }
 
 void Bus::SetFC(int)
