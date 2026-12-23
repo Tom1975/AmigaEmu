@@ -62,6 +62,7 @@ private:
    void DrawConfigWindow();
    void DrawMachineTab();
    void DrawPortsTab();
+   void DrawSoundTab();
 
    // Keyboard
    void HostKey(int scancode, bool down);

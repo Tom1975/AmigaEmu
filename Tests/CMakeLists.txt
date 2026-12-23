@@ -20,6 +20,7 @@ set(SRCS
 	test_bus.cpp
 	test_disk.cpp
 	test_drive.cpp
+	test_drive_sound.cpp
 	test_ports.cpp
 	test_rom.cpp
 	test_div_int.cpp

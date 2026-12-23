@@ -216,6 +216,7 @@ bool Application::InitEmulation()
    if (options_.slow_ram_kb >= 0)
       running_.slow_ram_kb = static_cast<unsigned int>(options_.slow_ram_kb);
    ApplyPorts();
+   emu_handler_->GetMotherboard()->GetSoundMixer()->GetDriveSound()->SetVolume(running_.drive_volume);
 
    // Memory configuration : must be set before the Kickstart sizes the memory
    emu_handler_->GetMotherboard()->GetBus()->SetSlowRamSize(running_.slow_ram_kb * 1024);

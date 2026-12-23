@@ -12,6 +12,7 @@ Also, I plan to write everything from scratch : No use of existing emulator or c
 What's currently included : 
 - All 68000 instructions, with their timings
 - Sound : the 4 voices of Paula, analog filters of the A500, WAV record
+- Noises of the disk drive (motor, head, disk inserted / ejected), from recordings of real drives
 - Emulation speed : same as a real Amiga, or from 25 % to the maximum
 - Blitter functions (except filling operation)
 - Copper
@@ -119,6 +120,8 @@ stops, when they are opened, or with their "Refresh" button. Their layout is kep
   Key set B : numeric keypad 8 / 2 / 4 / 6, 0 = fire, `.` = fire 2. Every key can be changed ; while a port
   uses a set, its keys no longer reach the Amiga keyboard.
 
+* **Sound** : volume of the disk drive noises (default 50 %, 0 = off). They are not in the WAV records.
+
 `--rom` and `--slow-ram` change the machine for this run only. With `--hide`, the configuration is not used
 (unattended runs give the same result everywhere).
 
@@ -149,6 +152,13 @@ Drag'n'drop a disk image on the window to insert it in df0.
 
 The speed is set in the "Speed" menu, and the status bar shows the speed really reached. The pitch of the
 sound follows the speed, like a tape.
+
+# Credits
+
+The noises of the disk drive are made (`tools/make_drive_samples.py`) from recordings in the public domain (CC0) :
+
+- [Amiga 600 floppy drive sounds](https://opengameart.org/content/amiga-600-floppy-drive-sounds), by asie
+- [Floppy disk (3.5"), reading](https://bigsoundbank.com/s1396.html), by Joseph Sardin - BigSoundBank.com
 
 # Screenshots of current version
 

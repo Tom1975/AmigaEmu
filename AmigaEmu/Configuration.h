@@ -44,6 +44,9 @@ struct Configuration
    PortInput port[2] = { PortInput::MOUSE, PortInput::KEYS_A };
    JoystickKeys keys[2];                // Key sets A and B
 
+   // Noises of the disk drive, in %. 0 : off
+   int drive_volume = 50;
+
    Configuration();
 
    void Load(const Settings& settings);

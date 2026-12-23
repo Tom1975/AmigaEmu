@@ -4,6 +4,7 @@
 #include <cstring>
 
 SoundMixer::SoundMixer() : sound_(nullptr), speed_(100), active_(false),
+   drive_sound_(AnalogStage::GetOutputRate() / DRIVE_DECIMATION), drive_count_(0), drive_level_(0.0f),
    device_resampler_(AnalogStage::GetOutputRate(), WAV_RATE),
    wav_resampler_(AnalogStage::GetOutputRate(), WAV_RATE),
    current_buffer_(nullptr), current_index_(0),
@@ -58,7 +59,14 @@ double SoundMixer::RateAdjust(double queued, double target)
 void SoundMixer::AddFiltered()
 {
    if (sound_ != nullptr && speed_ != 0)
-      device_resampler_.Push(analog_.GetLeft(), analog_.GetRight(), device_output_);
+   {
+      if (--drive_count_ <= 0)
+      {
+         drive_count_ = DRIVE_DECIMATION;
+         drive_level_ = drive_sound_.Next();
+      }
+      device_resampler_.Push(analog_.GetLeft() + drive_level_, analog_.GetRight() + drive_level_, device_output_);
+   }
    if (wav_file_ != nullptr)
       wav_resampler_.Push(analog_.GetLeft(), analog_.GetRight(), wav_output_);
 }

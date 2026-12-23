@@ -23,8 +23,7 @@ void DiskDrive::Init(ILogger* log, CIA8520* cia)
 void DiskDrive::Reset()
 {
    chng_ = true;
-   motor_ = false;
-   spin_up_ = 0;
+   Motor(false);
    side_ = 0;
    dir_ = true;
 }
@@ -36,8 +35,9 @@ void DiskDrive::Eject()
    // Set the CHNG as true
    chng_ = true;
 
-   if (disk_inserted_ != nullptr) 
-      delete disk_inserted_;
+   if (disk_inserted_ != nullptr && sound_ != nullptr)
+      sound_->Eject();
+   delete disk_inserted_;
    disk_inserted_ = nullptr;
 }
 
@@ -50,6 +50,8 @@ void DiskDrive::InsertDisk(Disk* disk)
    disk_inserted_ = disk;
 
    disk_inserted_->Init(logger_);
+   if (sound_ != nullptr)
+      sound_->Insert();
    // Disk protection
    // todo set wprot_
 
@@ -57,6 +59,8 @@ void DiskDrive::InsertDisk(Disk* disk)
 
 void DiskDrive::Step()
 {
+   if (sound_ != nullptr)
+      sound_->Step();
    if (disk_inserted_ != nullptr)
    {
       chng_ = false;

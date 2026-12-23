@@ -48,6 +48,8 @@ void Application::ApplyConfig(const Configuration& config)
    running_.keys[0] = config_.keys[0];
    running_.keys[1] = config_.keys[1];
    ApplyPorts();
+   running_.drive_volume = config_.drive_volume;
+   emu_handler_->GetMotherboard()->GetSoundMixer()->GetDriveSound()->SetVolume(running_.drive_volume);
 
    // New machine : power off, then on
    if (!config_.SameMachine(running_) || rom_missing_)
@@ -185,6 +187,11 @@ void Application::DrawConfigWindow()
             DrawPortsTab();
             ImGui::EndTabItem();
          }
+         if (ImGui::BeginTabItem("Sound"))
+         {
+            DrawSoundTab();
+            ImGui::EndTabItem();
+         }
          ImGui::EndTabBar();
       }
    }
@@ -297,6 +304,19 @@ void Application::DrawMachineTab()
    ImGui::Text("Fast RAM");
    ImGui::SameLine(label_width);
    ImGui::TextDisabled("None (not emulated)");
+}
+
+void Application::DrawSoundTab()
+{
+   const float label_width = ImGui::CalcTextSize("Disk drive").x + ImGui::GetStyle().ItemSpacing.x * 2;
+   ImGui::AlignTextToFramePadding();
+   ImGui::Text("Disk drive");
+   ImGui::SameLine(label_width);
+   ImGui::SetNextItemWidth(260);
+   ImGui::SliderInt("##drive_volume", &config_edit_.drive_volume, 0, 100, config_edit_.drive_volume == 0 ? "Off" : "%d %%", ImGuiSliderFlags_AlwaysClamp);
+   ImGui::Indent(label_width);
+   ImGui::TextDisabled("Motor, head, disk inserted and ejected. Not in the WAV records.");
+   ImGui::Unindent(label_width);
 }
 
 void Application::DrawPortsTab()

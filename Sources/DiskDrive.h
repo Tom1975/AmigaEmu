@@ -2,6 +2,7 @@
 #include "Disk.h"
 #include "ILogger.h"
 #include "CIA8520.h"
+#include "DriveSound.h"
 
 class DiskDrive
 {
@@ -12,6 +13,8 @@ public:
 
    void Init(ILogger* log, CIA8520* cia);
    void Reset();
+   // Noises of the mechanism (nullptr : none)
+   void SetSound(DriveSound* sound) { sound_ = sound; }
 
    virtual void Eject();
    virtual void InsertDisk(Disk* disk);
@@ -19,7 +22,7 @@ public:
    // The motor reaches its speed (and the drive asserts RDY) about 360 ms after it is switched on
    static const unsigned int SPIN_UP_TICKS = 11400;   // Units of Spin() : 112 CCK, 31.6 us
 
-   void Motor(bool on) { if (!on) spin_up_ = 0; motor_ = on; }
+   void Motor(bool on) { if (!on) spin_up_ = 0; motor_ = on; if (sound_ != nullptr) sound_->SetMotor(on); }
    void Spin() { if (motor_ && spin_up_ < SPIN_UP_TICKS) spin_up_++; }
    bool IsReady() { return motor_ && spin_up_ >= SPIN_UP_TICKS; }
    // A drive plugged on the port (DF0 always)
@@ -54,6 +57,7 @@ public:
 private: 
    ILogger* logger_;
    CIA8520* cia_;
+   DriveSound* sound_ = nullptr;
    // Disk inserted ?
    Disk* disk_inserted_;
    

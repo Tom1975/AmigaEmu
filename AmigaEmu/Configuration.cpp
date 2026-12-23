@@ -99,6 +99,10 @@ void Configuration::Load(const Settings& settings)
             port[p] = static_cast<PortInput>(i);
    }
 
+   drive_volume = settings.GetInt("sound/drive_volume", defaults.drive_volume);
+   if (drive_volume < 0 || drive_volume > 100)
+      drive_volume = defaults.drive_volume;
+
    // Keys saved by name : independent from the SDL version
    for (int set = 0; set < 2; set++)
    {
@@ -116,6 +120,7 @@ void Configuration::Save(Settings& settings) const
    settings.SetString("machine/model", model);
    settings.SetString("machine/rom", rom_path);
    settings.SetInt("machine/slow_ram_kb", static_cast<int>(slow_ram_kb));
+   settings.SetInt("sound/drive_volume", drive_volume);
    for (int p = 0; p < 2; p++)
       settings.SetString("input/port" + std::to_string(p + 1), PORT_INPUT_IDS[static_cast<int>(port[p])]);
    for (int set = 0; set < 2; set++)
