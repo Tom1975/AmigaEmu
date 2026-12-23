@@ -85,9 +85,11 @@ bool Display::SaveCurrentFrame(const std::string& path)
    return SavePng(back_buffer_, path);
 }
 
+// The same picture as in the window, in Amiga pixels
 bool Display::SavePng(const std::vector<unsigned int>& pixels, const std::string& path)
 {
-   SDL_Surface* surface = SDL_CreateSurfaceFrom(WIDTH, HEIGHT, SDL_PIXELFORMAT_XRGB8888, const_cast<unsigned int*>(pixels.data()), WIDTH * sizeof(unsigned int));
+   SDL_Surface* surface = SDL_CreateSurfaceFrom(MonitorPicture::WIDTH, MonitorPicture::HEIGHT, SDL_PIXELFORMAT_XRGB8888,
+      const_cast<unsigned int*>(&pixels[MonitorPicture::TOP * WIDTH + MonitorPicture::LEFT]), WIDTH * sizeof(unsigned int));
    if (surface == nullptr)
       return false;
    const bool ok = SDL_SavePNG(surface, path.c_str());

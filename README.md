@@ -145,7 +145,7 @@ Command line options :
 | `--run` | Start emulation at once, without the debugger |
 | `--hide` | No window at all (no display server needed). Implies `--run` |
 | `--frames <n>` | Quit after `n` emulated frames |
-| `--screenshot <file.png>` | Save frame `n` (needs `--frames`) |
+| `--screenshot <file.png>` | Save frame `n` (needs `--frames`), 738 x 570 : what a monitor shows |
 | `--speed <percent>` | Emulation speed, 25 to 1000 % of a real Amiga, or `max` (no sound). Default : last one used, 100 with `--hide` |
 | `--wav <file>` | Record the sound (44.1 kHz, 16 bits, stereo). One emulated second is one second in the file, at any speed |
 | `--slow-ram <kb>` | Slow RAM at `$C00000` : 0, 256, 512, 1024 or 1536 KB (default : the configuration, 512 = an A500 with the A501 trapdoor expansion). Many demos and games expect it |

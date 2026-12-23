@@ -19,8 +19,6 @@ namespace
 
    // Part of the frame buffer shown on screen. A row starts at the HSync (hpos 18) : a PAL line (227 CCK,
    // 4 columns each) ends 209 CCK later, the next columns would show the start of the next line
-   const int SCREEN_WIDTH = 836;
-   const int SCREEN_HEIGHT = 612;
 
    const int SPEED_PRESETS[] = { 25, 50, 75, 100, 150, 200, 400, static_cast<int>(SpeedControl::UNLIMITED) };
 }
@@ -143,7 +141,7 @@ bool Application::InitWindow()
    SDL_SetRenderVSync(renderer_, 1);
 
    screen_texture_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, Display::WIDTH, Display::HEIGHT);
-   SDL_SetTextureScaleMode(screen_texture_, SDL_SCALEMODE_NEAREST);
+   SDL_SetTextureScaleMode(screen_texture_, SDL_SCALEMODE_PIXELART);
 
    // Dear ImGui
    IMGUI_CHECKVERSION();
@@ -827,15 +825,17 @@ void Application::DrawScreen(float status_height)
       ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoNav;
    ImGui::Begin("##amiga_screen", nullptr, flags);
 
-   // Keep the aspect ratio
+   // The picture of a monitor : visible part of the frame only, 4:3
    const ImVec2 avail = ImGui::GetContentRegionAvail();
-   const float scale = std::max(0.01f, std::min(avail.x / SCREEN_WIDTH, avail.y / SCREEN_HEIGHT));
-   const ImVec2 size(SCREEN_WIDTH * scale, SCREEN_HEIGHT * scale);
+   const float height = std::max(8.0f, std::min(avail.x / MonitorPicture::ASPECT_RATIO, avail.y));
+   const ImVec2 size(height * MonitorPicture::ASPECT_RATIO, height);
    const ImVec2 cursor = ImGui::GetCursorScreenPos();
    const ImVec2 pos(cursor.x + (avail.x - size.x) / 2, cursor.y + (avail.y - size.y) / 2);
    ImGui::SetCursorScreenPos(pos);
-   ImGui::Image(ImTextureRef((ImTextureID)(intptr_t)screen_texture_), size, ImVec2(0, 0),
-      ImVec2(static_cast<float>(SCREEN_WIDTH) / Display::WIDTH, static_cast<float>(SCREEN_HEIGHT) / Display::HEIGHT));
+   ImGui::Image(ImTextureRef((ImTextureID)(intptr_t)screen_texture_), size,
+      ImVec2(static_cast<float>(MonitorPicture::LEFT) / Display::WIDTH, static_cast<float>(MonitorPicture::TOP) / Display::HEIGHT),
+      ImVec2(static_cast<float>(MonitorPicture::LEFT + MonitorPicture::WIDTH) / Display::WIDTH,
+         static_cast<float>(MonitorPicture::TOP + MonitorPicture::HEIGHT) / Display::HEIGHT));
 
    // Mouse : position in Amiga pixels, buttons while over the screen (left, right, middle)
    static const ImGuiMouseButton MOUSE_BUTTONS[3] = { ImGuiMouseButton_Left, ImGuiMouseButton_Right, ImGuiMouseButton_Middle };
@@ -843,7 +843,8 @@ void Application::DrawScreen(float status_height)
    const ImGuiIO& io = ImGui::GetIO();
    if (ImGui::IsItemHovered())
    {
-      hardware_io->SetMouvePos(static_cast<int>((io.MousePos.x - pos.x) / scale), static_cast<int>((io.MousePos.y - pos.y) / scale));
+      hardware_io->SetMouvePos(static_cast<int>((io.MousePos.x - pos.x) * MonitorPicture::WIDTH / size.x),
+         static_cast<int>((io.MousePos.y - pos.y) * MonitorPicture::HEIGHT / size.y));
       for (int b = 0; b < 3; b++)
       {
          const ImGuiMouseButton button = MOUSE_BUTTONS[b];

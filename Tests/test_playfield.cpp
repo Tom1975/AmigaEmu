@@ -108,3 +108,20 @@ TEST(Playfield, ScrollDelayHires)
    rig.Frame();
    EXPECT_EQ(rig.Capture().FirstColumn(Row(0x80), WHITE), FIRST_COLUMN + 5 * 2);
 }
+
+// The standard screen is in the middle of the picture of the monitor, with a border all around
+TEST(Playfield, CenteredOnTheMonitor)
+{
+   DisplayRig rig;
+   rig.Playfield(0x1200, 0x38, 0xD0, 0x2C81, 0x2CC1);
+   rig.Frame();
+   const int first = rig.Capture().FirstColumn(Row(0x80), WHITE);
+   ASSERT_EQ(rig.Capture().Count(Row(0x80), WHITE), 640);
+   const int left = first - MonitorPicture::LEFT;
+   const int right = MonitorPicture::LEFT + MonitorPicture::WIDTH - (first + 640);
+   EXPECT_EQ(left, right);
+   EXPECT_GT(left, 0);
+   // Lines $2C to $12B
+   EXPECT_GT(static_cast<int>(Row(0x2C)), MonitorPicture::TOP);
+   EXPECT_LT(static_cast<int>(Row(0x12C)), MonitorPicture::TOP + MonitorPicture::HEIGHT);
+}
