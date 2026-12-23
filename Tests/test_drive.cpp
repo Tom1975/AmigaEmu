@@ -41,3 +41,22 @@ TEST(Drive, AbsentDrive)
       controller.Spin();
    EXPECT_FALSE(controller.GetRDY());
 }
+
+// No drive selected, or an absent drive selected : the signal lines stay high (not asserted)
+TEST(Drive, LinesNotDriven)
+{
+   DiskController controller;
+   controller.Init(nullptr, nullptr);
+   controller.SetCmd(0xFF, 0xFF);
+   EXPECT_FALSE(controller.GetCHNG());
+   EXPECT_FALSE(controller.GetTRK0());
+
+   Select(controller, 2, false);
+   EXPECT_FALSE(controller.GetCHNG());
+   EXPECT_FALSE(controller.GetTRK0());
+
+   // DF0 without disk : disk changed, head on track 0
+   Select(controller, 0, false);
+   EXPECT_TRUE(controller.GetCHNG());
+   EXPECT_TRUE(controller.GetTRK0());
+}

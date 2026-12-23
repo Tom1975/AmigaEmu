@@ -153,66 +153,48 @@ void DiskController::SetSIDE(bool set)
 
 
 
-// Read signals
+// Read signals : open collector lines, asserted by any selected drive (a drive which is not connected never
+// drives them : the line stays high)
 bool DiskController::GetCHNG()
 {
-   bool chng_sig = true;
-   // CHNG : status change when a step is sent.
-   if (sel_0_)
-      chng_sig &= disk_drive_[0].GetCHNG();
-   if (sel_1_)
-      chng_sig &= disk_drive_[1].GetCHNG();
-   if (sel_2_)
-      chng_sig &= disk_drive_[2].GetCHNG();
-   if (sel_3_)
-      chng_sig &= disk_drive_[3].GetCHNG();
-
-   return chng_sig;
+   bool chng = false;
+   for (int i = 0; i < 4; i++)
+      if (IsDriving(i))
+         chng |= disk_drive_[i].GetCHNG();
+   return chng;
 }
 
 bool DiskController::GetINDEX()
 {
    bool index = false;
-   if (sel_0_)
-      index |= disk_drive_[0].GetINDEX();
-   if (sel_1_)
-      index |= disk_drive_[1].GetINDEX();
-   if (sel_2_)
-      index |= disk_drive_[2].GetINDEX();
-   if (sel_3_)
-      index |= disk_drive_[3].GetINDEX();
-
+   for (int i = 0; i < 4; i++)
+      if (IsDriving(i))
+         index |= disk_drive_[i].GetINDEX();
    return index;
 }
 
 bool DiskController::GetTRK0()
 {
    bool trk0 = false;
-   if (sel_0_)
-      trk0 |= disk_drive_[0].GetTRK0();
-   if (sel_1_)
-      trk0 |= disk_drive_[1].GetTRK0();
-   if (sel_2_)
-      trk0 |= disk_drive_[2].GetTRK0();
-   if (sel_3_)
-      trk0 |= disk_drive_[3].GetTRK0();
-
+   for (int i = 0; i < 4; i++)
+      if (IsDriving(i))
+         trk0 |= disk_drive_[i].GetTRK0();
    return trk0;
 }
 
 bool DiskController::GetWPROT()
 {
    bool prot = false;
-   if (sel_0_)
-      prot |= disk_drive_[0].GetWPROT();
-   if (sel_1_)
-      prot |= disk_drive_[1].GetWPROT();
-   if (sel_2_)
-      prot |= disk_drive_[2].GetWPROT();
-   if (sel_3_)
-      prot |= disk_drive_[3].GetWPROT();
-
+   for (int i = 0; i < 4; i++)
+      if (IsDriving(i))
+         prot |= disk_drive_[i].GetWPROT();
    return prot;
+}
+
+bool DiskController::IsDriving(int drive)
+{
+   const bool sel[4] = { sel_0_, sel_1_, sel_2_, sel_3_ };
+   return sel[drive] && disk_drive_[drive].IsConnected();
 }
 
 bool DiskController::GetDKRD()
@@ -236,12 +218,11 @@ void DiskController::SetWE(bool set)
 // An absent drive leaves the line high
 bool DiskController::GetRDY()
 {
-   const bool sel[4] = { sel_0_, sel_1_, sel_2_, sel_3_ };
    bool ready = false;
    bool identification = false;
    for (int i = 0; i < 4; i++)
    {
-      if (!sel[i] || !disk_drive_[i].IsConnected())
+      if (!IsDriving(i))
          continue;
       if (disk_drive_[i].IsMotorOn())
          ready |= disk_drive_[i].IsReady();

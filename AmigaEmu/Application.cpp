@@ -14,8 +14,9 @@ namespace
    const char* CONFIG_FILE = "config/config.ini";
    const char* IMGUI_FILE = "config/imgui.ini";
 
-   // Part of the frame buffer shown on screen
-   const int SCREEN_WIDTH = 896;
+   // Part of the frame buffer shown on screen. A row starts at the HSync (hpos 18) : a PAL line (227 CCK,
+   // 4 columns each) ends 209 CCK later, the next columns would show the start of the next line
+   const int SCREEN_WIDTH = 836;
    const int SCREEN_HEIGHT = 612;
 
    const int SPEED_PRESETS[] = { 25, 50, 75, 100, 150, 200, 400, static_cast<int>(SpeedControl::UNLIMITED) };

@@ -50,6 +50,9 @@ public:
    void Spin();
 
 private:
+   // The drive is selected and connected : it drives the signal lines
+   bool IsDriving(int drive);
+
    ILogger* logger_;
    CIA8520* cia_;
    ////////////////////////////////
