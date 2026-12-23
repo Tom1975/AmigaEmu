@@ -9,6 +9,11 @@ project(AmigaCore)
 # Here and not only in Tests : ctest works from the root of the build directory
 enable_testing()
 
+# Default of the targets that do not ask for a version (Apple Clang would use C++98)
+if(NOT DEFINED CMAKE_CXX_STANDARD)
+  set (CMAKE_CXX_STANDARD 17)
+endif()
+
 #no config util
 set ( ALSOFT_NO_CONFIG_UTIL ON CACHE BOOL "" FORCE)
 set ( ALSOFT_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -24,7 +29,7 @@ set (CMAKE_INSTALL_PREFIX ${AmigaCore_BINARY_DIR}/Install)
 set (SKIP_INSTALL_ALL ON)
 
 add_subdirectory(Sources)
-if(NOT MSVC)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   # Old googletest snapshot builds with -Werror : newer GCC emits new warnings
   add_compile_options(-Wno-error=maybe-uninitialized)
 endif()

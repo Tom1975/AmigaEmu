@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [develop, master]
+    branches: [develop, master, "ci/**"]
   pull_request:
   workflow_call:      # By release.yml
   workflow_dispatch:
@@ -14,6 +14,9 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  VERSION: ${{ github.ref_name }}     # In the name of the packages
 
 jobs:
   windows:
@@ -30,32 +33,80 @@ jobs:
         run: cmake --build build --config Release --parallel
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Package
+        shell: pwsh
+        run: ./.github/package-windows.ps1 -BinDir build/AmigaEmu/Release -Version $env:VERSION -OutDir dist
+      - name: Run the package
+        shell: bash
+        run: python .github/smoke-test.py dist/*.zip
       - uses: actions/upload-artifact@v7
         with:
           name: AmigaEmu-windows-x64
-          path: |
-            build/AmigaEmu/Release/AmigaEmu.exe
-            build/AmigaEmu/Release/OpenAL32.dll
+          path: dist/*.zip
           if-no-files-found: error
 
+  # The oldest Ubuntu available : the executable needs a glibc at least as recent as the one here
   linux:
     name: Linux (GCC, Release)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: true
+      # Loaded at run time if present : sound (PulseAudio, ALSA), windows (X11, Wayland), OpenGL,
+      # file dialogs (D-Bus), game controllers (udev)
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libx11-dev libxext-dev libxcursor-dev libxfixes-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev
+          sudo apt-get install -y --no-install-recommends \
+            libpulse-dev libasound2-dev \
+            libx11-dev libxext-dev libxcursor-dev libxfixes-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev \
+            libwayland-dev libxkbcommon-dev libdecor-0-dev libegl1-mesa-dev \
+            libgl1-mesa-dev libgles2-mesa-dev libdbus-1-dev libudev-dev
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          -DALSOFT_REQUIRE_PULSEAUDIO=ON -DALSOFT_REQUIRE_ALSA=ON
       - name: Build
         run: cmake --build build --parallel
       - name: Test
         run: ctest --test-dir build --output-on-failure
+      - name: Package
+        run: sh .github/package-unix.sh build/AmigaEmu "$VERSION" linux-x64 dist
+      - name: Run the package
+        run: python3 .github/smoke-test.py dist/*.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AmigaEmu-linux-x64
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  macos:
+    name: macOS (Apple Silicon, Release)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Configure
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DALSOFT_REQUIRE_COREAUDIO=ON
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Package
+        run: sh .github/package-unix.sh build/AmigaEmu "$VERSION" macos-arm64 dist
+      - name: Run the package
+        run: python3 .github/smoke-test.py dist/*.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AmigaEmu-macos-arm64
+          path: dist/*.tar.gz
+          if-no-files-found: error
 
   sanitizers:
     name: Linux (tests, ASan + UBSan)

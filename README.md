@@ -36,11 +36,11 @@ Use CMake (3.16 or later) to make it build. The user interface uses SDL3 and Dea
 git submodules, nothing to install.
 
 Every push on `develop` or `master` and every pull request is built and tested by GitHub Actions
-(`.github/workflows/ci.yml`) : Windows, Linux, and the tests under AddressSanitizer / UBSan. The Windows
-executable can be downloaded from the page of each run.
+(`.github/workflows/ci.yml`) : Windows, Linux, macOS, and the tests under AddressSanitizer / UBSan. The
+packages can be downloaded from the page of each run.
 
 A tag pushed on `master` runs the same checks, then publishes a
-[release](https://github.com/Tom1975/AmigaEmu/releases) with the Windows build
+[release](https://github.com/Tom1975/AmigaEmu/releases) with the Windows, Linux and macOS packages
 (`.github/workflows/release.yml`) :
 
 ```
@@ -69,13 +69,37 @@ cmake --build build -j8
 ctest --test-dir build --output-on-failure
 ```
 
+For everything the released package has (sound, Wayland, OpenGL, file dialogs, game controllers), also install :
+
+```
+sudo apt install libpulse-dev libasound2-dev libwayland-dev libxkbcommon-dev libdecor-0-dev libegl1-mesa-dev \
+  libgl1-mesa-dev libgles2-mesa-dev libdbus-1-dev libudev-dev
+```
+
 OpenAL is built from the submodule. Without `libpulse-dev` / `libasound2-dev`
 installed it only gets the OSS/WaveFile/Null backends (no audible sound).
 
 SDL3 is built static from its submodule. It needs the headers of X11 and its extensions (the `libx*-dev`
-packages above, its configuration fails if one is missing) for a window under X11/WSLg ; add `libwayland-dev libxkbcommon-dev` for native Wayland.
+packages above, its configuration fails if one is missing) for a window under X11/WSLg.
+
+## macOS (Xcode command line tools and CMake)
+
+```
+git submodule update --init googletest openal-soft SDL imgui
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j8
+ctest --test-dir build --output-on-failure
+```
 
 # How to run
+
+Packages of the [releases](https://github.com/Tom1975/AmigaEmu/releases) : extract, then run `AmigaEmu` from its
+folder. A Kickstart ROM is needed (not provided).
+
+* Windows : 64 bits.
+* Linux : x86-64, glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36...).
+* macOS : Apple Silicon, macOS 11 or later. The executable is not notarized : if macOS blocks it, run
+  `xattr -dr com.apple.quarantine .` in its folder.
 
 Launch it. Open "Debug" menu, start "run" on the CPU window.
 

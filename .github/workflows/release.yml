@@ -1,6 +1,6 @@
 name: Release
 
-# A tag on master : full CI, then a GitHub release with the Windows build
+# A tag on master : full CI, then a GitHub release with the packages it made
 on:
   push:
     tags: ['**']
@@ -31,24 +31,21 @@ jobs:
   release:
     name: Publish
     needs: ci
-    runs-on: windows-2022
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: write
     env:
       TAG: ${{ github.ref_name }}
       GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: true
       - uses: actions/download-artifact@v8
         with:
-          name: AmigaEmu-windows-x64
-          path: bin
-      - name: Package
-        shell: pwsh
-        run: ./.github/package-windows.ps1 -BinDir bin -Version $env:TAG -OutDir dist
+          pattern: AmigaEmu-*
+          merge-multiple: true
+          path: dist
       - name: Create the release
-        shell: bash
-        run: gh release create "$TAG" dist/*.zip --verify-tag --title "AmigaEmu $TAG" --generate-notes
+        run: |
+          ls -l dist
+          gh release create "$TAG" dist/*.zip dist/*.tar.gz --verify-tag --title "AmigaEmu $TAG" --generate-notes

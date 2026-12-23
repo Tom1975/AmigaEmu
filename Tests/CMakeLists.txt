@@ -61,9 +61,7 @@ target_compile_features(Tests PRIVATE cxx_std_17)
 
 set ( CMAKE_CXX_FLAGS_DEBUG ${CMAKE_CXX_FLAGS_DEBUG} )
 
-if(MSVC)
-	target_link_libraries ( Tests )
-else ()
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 	target_link_libraries ( Tests  m stdc++fs )
 endif()
 

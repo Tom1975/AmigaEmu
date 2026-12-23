@@ -30,6 +30,20 @@ target_compile_features(AmigaEmu PRIVATE cxx_std_17)
 
 target_link_libraries(AmigaEmu OpenAL imgui AmigaCore)
 
+# Linux, macOS : OpenAL is copied next to the executable and searched there, the folder can be moved
+if(UNIX)
+  if(APPLE)
+    set(ORIGIN "@loader_path")
+  else()
+    set(ORIGIN "$ORIGIN")
+  endif()
+  set_target_properties(AmigaEmu PROPERTIES BUILD_WITH_INSTALL_RPATH ON INSTALL_RPATH "${ORIGIN}")
+  add_custom_command(TARGET AmigaEmu POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:OpenAL> $<TARGET_FILE_DIR:AmigaEmu>/$<TARGET_SONAME_FILE_NAME:OpenAL>
+    COMMENT "Copying OpenAL next to AmigaEmu"
+  )
+endif()
+
 # Make AmigaEmu.exe runnable from the build directory : OpenAL dll next to it
 if(WIN32)
   add_custom_command(TARGET AmigaEmu POST_BUILD
