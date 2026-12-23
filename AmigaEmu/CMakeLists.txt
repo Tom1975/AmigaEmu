@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(CuteAmiga)
+project(AmigaEmu)
 
 # Dear ImGui (submodule) : core + SDL3 platform and SDL_Renderer backends
 set(IMGUI_DIR ${CMAKE_CURRENT_LIST_DIR}/../imgui)
@@ -23,26 +23,26 @@ if(WIN32)
   add_definitions(-DWIN32 )
 endif()
 
-add_executable (CuteAmiga WIN32 ${SRCS} ${HEADERS})
+add_executable (AmigaEmu WIN32 ${SRCS} ${HEADERS})
 
-target_include_directories(CuteAmiga PRIVATE ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_CURRENT_LIST_DIR}/../Sources)
-target_compile_features(CuteAmiga PRIVATE cxx_std_17)
+target_include_directories(AmigaEmu PRIVATE ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_CURRENT_LIST_DIR}/../Sources)
+target_compile_features(AmigaEmu PRIVATE cxx_std_17)
 
-target_link_libraries(CuteAmiga OpenAL imgui AmigaCore)
+target_link_libraries(AmigaEmu OpenAL imgui AmigaCore)
 
-# Make CuteAmiga.exe runnable from the build directory : OpenAL dll next to it
+# Make AmigaEmu.exe runnable from the build directory : OpenAL dll next to it
 if(WIN32)
-  add_custom_command(TARGET CuteAmiga POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:OpenAL> $<TARGET_FILE_DIR:CuteAmiga>
-    COMMENT "Copying OpenAL next to CuteAmiga"
+  add_custom_command(TARGET AmigaEmu POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:OpenAL> $<TARGET_FILE_DIR:AmigaEmu>
+    COMMENT "Copying OpenAL next to AmigaEmu"
   )
   # Kickstart ROMs (not in the repository) : copied if found
   set(KICKSTART_DIR "${CMAKE_SOURCE_DIR}/../02 - ROMS" CACHE PATH "Folder containing the Kickstart ROM images")
   file(GLOB_RECURSE KICKSTART_ROMS "${KICKSTART_DIR}/*.rom")
   if(KICKSTART_ROMS)
-    add_custom_command(TARGET CuteAmiga POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_if_different ${KICKSTART_ROMS} $<TARGET_FILE_DIR:CuteAmiga>
-      COMMENT "Copying Kickstart ROMs next to CuteAmiga"
+    add_custom_command(TARGET AmigaEmu POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different ${KICKSTART_ROMS} $<TARGET_FILE_DIR:AmigaEmu>
+      COMMENT "Copying Kickstart ROMs next to AmigaEmu"
     )
   else()
     message(STATUS "No Kickstart ROM found in ${KICKSTART_DIR} (set KICKSTART_DIR)")

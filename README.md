@@ -76,7 +76,7 @@ Command line options :
 Example (unattended run, 6 s of emulated time) :
 
 ```
-CuteAmiga --hide --rom kick12.rom --df0 disk.adf --frames 300 --screenshot out.png
+AmigaEmu --hide --rom kick12.rom --df0 disk.adf --frames 300 --screenshot out.png
 ```
 
 Drag'n'drop a disk image on the window to insert it in df0.

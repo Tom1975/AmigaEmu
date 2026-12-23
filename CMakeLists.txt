@@ -35,4 +35,4 @@ set ( SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
 set ( SDL_INSTALL OFF CACHE BOOL "" FORCE)
 add_subdirectory(SDL)
 
-add_subdirectory(CuteAmiga)
+add_subdirectory(AmigaEmu)

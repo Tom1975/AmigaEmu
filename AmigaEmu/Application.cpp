@@ -91,7 +91,7 @@ bool Application::InitWindow()
       return false;
    }
    const float scale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
-   window_ = SDL_CreateWindow("CuteAmiga", static_cast<int>(960 * (scale > 0 ? scale : 1)), static_cast<int>(720 * (scale > 0 ? scale : 1)),
+   window_ = SDL_CreateWindow("AmigaEmu", static_cast<int>(960 * (scale > 0 ? scale : 1)), static_cast<int>(720 * (scale > 0 ? scale : 1)),
       SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
    if (window_ == nullptr)
    {
