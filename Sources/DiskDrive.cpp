@@ -10,7 +10,8 @@ cia_(nullptr)
 
 DiskDrive::~DiskDrive()
 {
-   // Eject disk
+   // The drive owns the inserted disk
+   delete disk_inserted_;
 }
 
 void DiskDrive::Init(ILogger* log, CIA8520* cia)
