@@ -9,9 +9,6 @@
 
 namespace
 {
-   // To change when the content of a SyncState() method changes
-   const uint32_t STATE_VERSION = 1;
-
    const uint32_t CHIP_RAM_SIZE = 512 * 1024;
    const uint32_t ROM_BASE = 0xF80000;
    const uint32_t ROM_SIZE = 512 * 1024;
@@ -138,7 +135,7 @@ bool Snapshot::Save(Motherboard& motherboard, std::vector<unsigned char>& file, 
    PutHunk(file, "ROM ", hunk);
 
    hunk.clear();
-   Put(hunk, STATE_VERSION);
+   Put(hunk, StateArchive::VERSION);
    Put(hunk, static_cast<uint32_t>(state.GetData().size()));
    Put(hunk, Crc32(state.GetData().data(), state.GetData().size()));
    hunk.insert(hunk.end(), state.GetData().begin(), state.GetData().end());
@@ -183,7 +180,8 @@ bool Snapshot::Load(Motherboard& motherboard, const std::vector<unsigned char>& 
       error = "Snapshot of another emulator : not supported";
       return false;
    }
-   if (Get(data, 0) != STATE_VERSION)
+   const uint32_t version = Get(data, 0);
+   if (version < 1 || version > StateArchive::VERSION)
    {
       error = "Snapshot of another version of AmigaEmu";
       return false;
@@ -213,11 +211,11 @@ bool Snapshot::Load(Motherboard& motherboard, const std::vector<unsigned char>& 
    if (slow_size > 0)
       memcpy(bus->GetSlowRam(), &slow[12], slow_size);
 
-   StateArchive state(Buffer(data.begin() + 12, data.begin() + 12 + state_size));
+   StateArchive state(Buffer(data.begin() + 12, data.begin() + 12 + state_size), version);
    motherboard.SyncState(state);
    if (!state.IsOk() || !state.IsEnd())
    {
-      // Good checksum : only a mistake in STATE_VERSION gets here
+      // Good checksum : only a mistake in StateArchive::VERSION gets here
       motherboard.PowerOn();
       error = "The content is not the expected one : the Amiga was reset";
       return false;

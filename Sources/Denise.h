@@ -96,7 +96,21 @@ protected:
    unsigned int current_line_;
 
    unsigned char pixel_counter_ = 0;
-   unsigned short color_[32] = {};
+   unsigned short color_[32] = {};           // Registers
+
+   // The pixels are computed 8 lowres positions at a time, after the beam : a color written meanwhile must not change
+   // the pixels already passed. It waits here until the position of the beam at the time of the write
+   struct ColorChange
+   {
+      int h;                                 // First lowres position with the new color
+      unsigned char index;
+      unsigned short color;
+   };
+   static const unsigned int MAX_COLOR_CHANGES = 16;
+   ColorChange color_changes_[MAX_COLOR_CHANGES] = {};
+   unsigned int nb_color_changes_ = 0;
+   unsigned short shown_color_[32] = {};     // Colors at the pixel being computed
+   void ApplyColorChanges(int h);
    // Raw bitplane values (6 bits) of the pixels
    unsigned char display_[16];
    unsigned char used_display_[16];

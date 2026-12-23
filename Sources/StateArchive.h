@@ -12,8 +12,15 @@
 class StateArchive
 {
 public:
-   StateArchive() : saving_(true), ok_(true), position_(0) {}
-   explicit StateArchive(std::vector<unsigned char> data) : saving_(false), ok_(true), data_(std::move(data)), position_(0) {}
+   // To change when the content of a SyncState() method changes. What is new is read only if GetVersion() has it
+   // 2 : Denise, colors written but not shown yet
+   static const uint32_t VERSION = 2;
+
+   StateArchive() : saving_(true), ok_(true), version_(VERSION), position_(0) {}
+   StateArchive(std::vector<unsigned char> data, uint32_t version)
+      : saving_(false), ok_(true), version_(version), data_(std::move(data)), position_(0) {}
+
+   uint32_t GetVersion() const { return version_; }
 
    bool IsSaving() const { return saving_; }
    // false : the data is too short, or is not what is expected
@@ -78,6 +85,7 @@ private:
 
    bool saving_;
    bool ok_;
+   uint32_t version_;
    std::vector<unsigned char> data_;
    size_t position_;
 };
