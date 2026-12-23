@@ -63,6 +63,12 @@ void Paula::SetDiskController(DiskController* disk_controller)
 void Paula::Tick()
 {
 
+   if (++spin_counter_clock_ >= 112)
+   {
+      spin_counter_clock_ = 0;
+      disk_controller_->Spin();
+   }
+
    // The disk turns even without DMA : a bit lasts 2 us (7 CCK), a word 112 CCK. During DMA, the head moves with the reads.
    if (dsk_byte_ & 0x4000)
    {

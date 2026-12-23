@@ -16,7 +16,15 @@ public:
    virtual void Eject();
    virtual void InsertDisk(Disk* disk);
 
-   void Motor(bool on) { motor_ = on; }
+   // The motor reaches its speed (and the drive asserts RDY) about 360 ms after it is switched on
+   static const unsigned int SPIN_UP_TICKS = 11400;   // Units of Spin() : 112 CCK, 31.6 us
+
+   void Motor(bool on) { if (!on) spin_up_ = 0; motor_ = on; }
+   void Spin() { if (motor_ && spin_up_ < SPIN_UP_TICKS) spin_up_++; }
+   bool IsReady() { return motor_ && spin_up_ >= SPIN_UP_TICKS; }
+   // A drive plugged on the port (DF0 always)
+   void Connect(bool connected) { connected_ = connected; }
+   bool IsConnected() { return connected_; }
    bool IsMotorOn() {
       return motor_;
    };
@@ -59,6 +67,8 @@ private:
 
    // Various signals
    bool motor_;
+   unsigned int spin_up_;
+   bool connected_;
    bool chng_;
    bool dir_;
    bool index_;

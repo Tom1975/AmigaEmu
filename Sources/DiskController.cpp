@@ -21,6 +21,7 @@ void DiskController::Init(ILogger* log, CIA8520* cia)
    disk_drive_[1].Init(log, cia_);
    disk_drive_[2].Init(log, cia_);
    disk_drive_[3].Init(log, cia_);
+   disk_drive_[0].Connect(true);
 }
 
 bool DiskController::IsMotorOn(int drive)
@@ -231,22 +232,34 @@ void DiskController::SetWE(bool set)
 
 }
 
+// RDY of the selected drives : motor at speed. Motor off, the drive gives its identification bits instead.
+// An absent drive leaves the line high
 bool DiskController::GetRDY()
 {
-   //todo
-   if (!mtr_)
+   const bool sel[4] = { sel_0_, sel_1_, sel_2_, sel_3_ };
+   bool ready = false;
+   bool identification = false;
+   for (int i = 0; i < 4; i++)
    {
-      bool value = ((identification_ & (1 << (31 - identification_index_))) == 0);
+      if (!sel[i] || !disk_drive_[i].IsConnected())
+         continue;
+      if (disk_drive_[i].IsMotorOn())
+         ready |= disk_drive_[i].IsReady();
+      else
+         identification = true;
+   }
+   if (identification)
+   {
+      ready |= ((identification_ & (1u << (31 - (identification_index_ & 31)))) == 0);
       identification_index_++;
-      return value;
    }
-   else
-   {
-      // TODO : handle disk acceleration
-      return true;
-   }
-   return false;
+   return ready;
+}
 
+void DiskController::Spin()
+{
+   for (int i = 0; i < 4; i++)
+      disk_drive_[i].Spin();
 }
 
 unsigned short DiskController::ReadNextWord()

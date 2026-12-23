@@ -46,6 +46,8 @@ public:
    unsigned short ReadNextWord();
    unsigned char Advance();
    void Rotate(unsigned int bits);
+   // Every 112 CCK : the motors speed up
+   void Spin();
 
 private:
    ILogger* logger_;

@@ -3,7 +3,7 @@
 //#define LOG(x) if (logger_)logger_->Log(ILogger::SEV_DEBUG, x);
 #define LOG(fmt, ...) if (logger_)logger_->Log(ILogger::Severity::SEV_DEBUG, fmt, ##__VA_ARGS__);
 
-DiskDrive::DiskDrive() : disk_inserted_(nullptr), motor_(false), chng_(true), dir_(true), side_(0), track_(0), index_(false), wprot_(false), logger_(nullptr), head_(0),
+DiskDrive::DiskDrive() : disk_inserted_(nullptr), motor_(false), spin_up_(0), connected_(false), chng_(true), dir_(true), side_(0), track_(0), index_(false), wprot_(false), logger_(nullptr), head_(0),
 cia_(nullptr)
 {
 }
@@ -23,6 +23,7 @@ void DiskDrive::Reset()
 {
    chng_ = true;
    motor_ = false;
+   spin_up_ = 0;
    side_ = 0;
    dir_ = true;
 }

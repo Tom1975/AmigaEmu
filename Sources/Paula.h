@@ -94,6 +94,7 @@ protected:
    ////////////////////////////////
    // Disk
    unsigned int dsk_counter_clock_;
+   unsigned int spin_counter_clock_ = 0;
 
    unsigned short dsklen_;
    unsigned short adkcon_;
