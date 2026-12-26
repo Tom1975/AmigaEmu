@@ -38,8 +38,9 @@ Use CMake (3.16 or later) to make it build. The user interface uses SDL3 and Dea
 git submodules, nothing to install.
 
 Every push on `develop` or `master` and every pull request is built and tested by GitHub Actions
-(`.github/workflows/ci.yml`) : Windows, Linux, macOS, and the tests under AddressSanitizer / UBSan. The
-packages can be downloaded from the page of each run. macOS has its own workflow (`macos.yml`).
+(`.github/workflows/ci.yml`) : Windows, Linux, and the tests under AddressSanitizer / UBSan. The packages
+can be downloaded from the page of each run. macOS has its own workflow (`macos.yml`), only run on `master`, for the
+releases, or by hand (Actions > macOS > Run workflow) : GitHub often has no machine available for it.
 
 A tag pushed on `master` runs the same checks, then publishes a
 [release](https://github.com/Tom1975/AmigaEmu/releases) with the Windows (installer, zip) and Linux (`.deb`, `.tar.gz`) packages, and the macOS one if it could be built
