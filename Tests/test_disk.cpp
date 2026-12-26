@@ -256,6 +256,19 @@ TEST(Disk, SaveADF)
    EXPECT_TRUE(saved == adf);
 }
 
+// Single sided image : one track per cylinder in the file
+TEST(Disk, SaveADFSingleSided)
+{
+   std::vector<unsigned char> adf = PatternAdf(kAdfSize / 2);
+   Disk disk;
+   ASSERT_TRUE(disk.LoadADF(adf.data(), adf.size()));
+   ASSERT_EQ(disk.nb_sides_, 1u);
+   std::vector<unsigned char> saved;
+   std::string error;
+   ASSERT_TRUE(disk.SaveADF(saved, error)) << error;
+   EXPECT_TRUE(saved == adf);
+}
+
 // A track written by the Amiga starts anywhere : its sectors go around the end of the bitstream
 TEST(Disk, SaveADFWrittenTrack)
 {

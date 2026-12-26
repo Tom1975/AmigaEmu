@@ -255,7 +255,7 @@ size_t Disk::AddCylinderFromSectorList(Track* track, unsigned char track_number,
  
    // add sectors
    int stream_index = 0;
-   size_t stream_in = track_number * 11 * 512;
+   size_t stream_in = index;
    for (size_t s = 0; s < nb_sectors; s++)
    {
       // SYNC bits : 0xAAAAAAAA (0x2AAA first if the previous bit is a 1, to keep a valid MFM clock)
@@ -388,7 +388,9 @@ bool Disk::LoadADF(unsigned char* buffer, size_t size)
       for (size_t s = 0; s < nb_sides_; s++)
       {
          LOG("DISK Side %i, cylinder %i, ", s, c);
-         index = AddCylinderFromSectorList(&side_[s].track_[c], static_cast<unsigned char>(c*2+s), nb_sectors, index, buffer, size);
+         // The sectors always count 2 tracks per cylinder, the file only has the sides of the disk
+         AddCylinderFromSectorList(&side_[s].track_[c], static_cast<unsigned char>(c*2+s), nb_sectors, index, buffer, size);
+         index += nb_sectors * 512;
 
          /*char buffer[64] = {0};
          int cnt = 0;
