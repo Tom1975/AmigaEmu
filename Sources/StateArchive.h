@@ -14,7 +14,8 @@ class StateArchive
 public:
    // To change when the content of a SyncState() method changes. What is new is read only if GetVersion() has it
    // 2 : Denise, colors written but not shown yet
-   static const uint32_t VERSION = 2;
+   // 3 : Denise, collisions
+   static const uint32_t VERSION = 3;
 
    StateArchive() : saving_(true), ok_(true), version_(VERSION), position_(0) {}
    StateArchive(std::vector<unsigned char> data, uint32_t version)

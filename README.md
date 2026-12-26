@@ -14,7 +14,7 @@ What's currently included :
 - Copper
 - Blitter : copy, area fill and line modes
 - Bitplanes : low and high resolution, HAM, extra half-brite, dual playfield, fine scrolling
-- Sprites, with attached sprites and priorities (no collisions yet)
+- Sprites, with attached sprites, priorities and collisions
 - Sound : the 4 voices of Paula, analog filters of the A500, WAV record
 - CIA8520 : timers, time of day clock, ports, serial line of the keyboard
 - Keyboard, mouse and joysticks (keys of the PC, or a game controller)
@@ -28,7 +28,6 @@ What's currently included :
 
 What's missing
 - 68000 : bus error, trace
-- Sprite collisions (CLXCON, CLXDAT)
 - Drives df1 to df3
 - Saving what was written on a disk to its ADF file
 - IPF, DMS, HFE, and other disk formats
