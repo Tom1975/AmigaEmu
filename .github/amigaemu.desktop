@@ -9,3 +9,9 @@ Exec=amigaemu
 Icon=amigaemu
 Terminal=false
 Categories=Game;Emulator;
+Actions=steam;
+
+[Desktop Action steam]
+Name=Add to Steam
+Name[fr]=Ajouter à Steam
+Exec=amigaemu-steam

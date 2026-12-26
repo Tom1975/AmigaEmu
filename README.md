@@ -116,6 +116,25 @@ Launch it. Open "Debug" menu, start "run" on the CPU window.
 The debug windows (CPU, memory, copper, exec, bitplanes, disk drives) are refreshed when the emulation
 stops, when they are opened, or with their "Refresh" button. Their layout is kept in `config/imgui.ini`.
 
+## Steam, gamescope (Debian package)
+
+The Debian package can add the emulator to the Steam library, for a PC under the TV with Steam in gamescope :
+
+1. Start AmigaEmu once on the desktop, and choose the Kickstart in "General > Configuration...".
+2. With Steam running, add the emulator, or each game with its own disk :
+
+```
+amigaemu-steam
+amigaemu-steam "/games/Turrican.adf" "Turrican"
+```
+
+"Add to Steam" in the menu of the AmigaEmu icon does the same as the first one. To remove a game : from its page in
+Steam. No Steam file is modified by hand, Steam is asked to add it as on SteamOS.
+
+Games started this way use `--fullscreen` : only the screen of the Amiga, without menus, and the game controller is the
+joystick of port 2 (along with its keys). Back / View on the controller, or the Pause key, opens a menu : other disks of
+the same folder, snapshot, reset, configuration, quit. Alt+Enter goes back to the window.
+
 ## Configuration
 
 "General > Configuration..." : saved in `config/config.ini` (in the current directory).
@@ -154,6 +173,7 @@ Command line options :
 | `--rom <file>` | Kickstart image (default : the configuration, `Kickstart 1.2.rom` in the current directory) |
 | `--df0 <file>` | ADF to insert in df0 |
 | `--run` | Start emulation at once, without the debugger |
+| `--fullscreen` | Only the screen of the Amiga, for Steam or a game controller (see above). Implies `--run` |
 | `--hide` | No window at all (no display server needed). Implies `--run` |
 | `--frames <n>` | Quit after `n` emulated frames |
 | `--screenshot <file.png>` | Save frame `n` (needs `--frames`), 738 x 570 : what a monitor shows |

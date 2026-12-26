@@ -128,7 +128,10 @@ void Application::UpdateJoysticks()
             if (keys[running_.keys[set].scancode[action]])
                state |= JOYSTICK_BITS[action];
       }
-      else if (running_.port[port] == PortInput::GAMEPAD && gamepad_ != nullptr)
+      // Fullscreen : the controller works without configuration, along with the keys of port 2
+      const bool gamepad = running_.port[port] == PortInput::GAMEPAD ||
+         (fullscreen_ && port == 1 && set >= 0 && running_.port[0] != PortInput::GAMEPAD);
+      if (gamepad && gamepad_ != nullptr && !IsGamepadForMenu())
       {
          const Sint16 x = SDL_GetGamepadAxis(gamepad_, SDL_GAMEPAD_AXIS_LEFTX);
          const Sint16 y = SDL_GetGamepadAxis(gamepad_, SDL_GAMEPAD_AXIS_LEFTY);

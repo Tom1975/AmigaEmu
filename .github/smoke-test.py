@@ -13,6 +13,7 @@ uninstall = None
 if archive.suffix == ".deb":
     subprocess.run(["sudo", "apt-get", "install", "-y", archive], check=True)
     exe = pathlib.Path("/usr/bin/amigaemu")
+    subprocess.run(["amigaemu-steam", "--help"], check=True)
     uninstall = ["sudo", "apt-get", "remove", "-y", "amigaemu"]
 elif archive.suffix == ".exe":
     folder = work / "AmigaEmu"

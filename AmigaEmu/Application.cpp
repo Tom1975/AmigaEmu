@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <filesystem>
 #include <SDL3/SDL.h>
 
 #include "imgui.h"
@@ -74,6 +75,8 @@ Application::~Application()
 int Application::Run(const LaunchOptions& options)
 {
    options_ = options;
+   if (options_.fullscreen)
+      options_.run = true;
 
    if (!options_.hide && !InitWindow())
       return 1;
@@ -176,6 +179,9 @@ bool Application::InitWindow()
    }
    ImGui_ImplSDL3_InitForSDLRenderer(window_, renderer_);
    ImGui_ImplSDLRenderer3_Init(renderer_);
+
+   if (options_.fullscreen)
+      SetFullscreen(true);
 
    // Debug windows : registered to the emulation before it starts
    cpu_window_.reset(new CpuWindow(emu_handler_.get()));
@@ -629,6 +635,18 @@ void Application::ProcessEvent(const SDL_Event& event)
          capture_set_ = capture_action_ = -1;
          break;
       }
+      if (event.key.scancode == SDL_SCANCODE_RETURN && (event.key.mod & SDL_KMOD_ALT))
+      {
+         if (!event.key.repeat)
+            SetFullscreen(!fullscreen_);
+         break;
+      }
+      if (event.key.scancode == SDL_SCANCODE_PAUSE && fullscreen_)
+      {
+         if (!event.key.repeat)
+            ToggleFullscreenMenu();
+         break;
+      }
       // Quick snapshot
       if (event.key.scancode == SDL_SCANCODE_F12)
       {
@@ -651,6 +669,10 @@ void Application::ProcessEvent(const SDL_Event& event)
       break;
    case SDL_EVENT_WINDOW_FOCUS_LOST:
       ReleaseAllKeys();
+      break;
+   case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+      if (event.gbutton.button == SDL_GAMEPAD_BUTTON_BACK && fullscreen_)
+         ToggleFullscreenMenu();
       break;
    case SDL_EVENT_GAMEPAD_ADDED:
       if (gamepad_ == nullptr)
@@ -684,15 +706,34 @@ void Application::DrawFrame()
    if (display_.GetNewFrame(frame_pixels_))
       SDL_UpdateTexture(screen_texture_, nullptr, frame_pixels_.data(), Display::WIDTH * sizeof(unsigned int));
 
+   ImGuiIO& io = ImGui::GetIO();
+   if (IsGamepadForMenu())
+      io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+   else
+      io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
+   // Read from the other end of a living room
+   int window_height = 0;
+   SDL_GetWindowSize(window_, nullptr, &window_height);
+   const float dpi = ImGui::GetStyle().FontScaleDpi;
+   ImGui::GetStyle().FontScaleMain = fullscreen_ ? std::max(1.0f, window_height / (540.0f * dpi)) : 1.0f;
+
    ImGui_ImplSDLRenderer3_NewFrame();
    ImGui_ImplSDL3_NewFrame();
    ImGui::NewFrame();
 
    UpdateJoysticks();
-   DrawMenu();
-   const float status_height = ImGui::GetFrameHeight() + ImGui::GetStyle().WindowPadding.y;
-   DrawScreen(status_height);
-   DrawStatusBar(status_height);
+   if (fullscreen_)
+   {
+      DrawScreen(0);
+      DrawFullscreenMenu();
+   }
+   else
+   {
+      DrawMenu();
+      const float status_height = ImGui::GetFrameHeight() + ImGui::GetStyle().WindowPadding.y;
+      DrawScreen(status_height);
+      DrawStatusBar(status_height);
+   }
    DrawSpeedPopup();
    DrawConfigWindow();
 
@@ -704,7 +745,6 @@ void Application::DrawFrame()
    disk_window_->Draw();
 
    ImGui::Render();
-   ImGuiIO& io = ImGui::GetIO();
    SDL_SetRenderScale(renderer_, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
    SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
    SDL_RenderClear(renderer_);
@@ -754,6 +794,8 @@ void Application::DrawMenu()
             AskRecordSound();
          }
       }
+      if (ImGui::MenuItem("Fullscreen", "Alt+Enter"))
+         SetFullscreen(true);
       ImGui::Separator();
       if (ImGui::MenuItem("Quit"))
          quit_ = true;
@@ -809,6 +851,101 @@ void Application::DrawMenu()
    }
 
    ImGui::EndMainMenuBar();
+}
+
+void Application::SetFullscreen(bool fullscreen)
+{
+   fullscreen_ = fullscreen;
+   fullscreen_menu_ = false;
+   ReleaseAllKeys();
+   SDL_SetWindowFullscreen(window_, fullscreen);
+}
+
+void Application::ToggleFullscreenMenu()
+{
+   fullscreen_menu_ = !fullscreen_menu_;
+   ReleaseAllKeys();
+   if (!fullscreen_menu_)
+      return;
+
+   // The other disks of a game are most often in the same folder
+   menu_disks_.clear();
+   std::error_code error;
+   const std::filesystem::path folder = std::filesystem::u8path(df0_path_).parent_path();
+   for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
+   {
+      const std::string path = it->path().u8string();
+      if (path.size() > 4 && SDL_strcasecmp(path.c_str() + path.size() - 4, ".adf") == 0)
+         menu_disks_.push_back(path);
+   }
+   std::sort(menu_disks_.begin(), menu_disks_.end());
+}
+
+void Application::DrawFullscreenMenu()
+{
+   const ImGuiViewport* viewport = ImGui::GetMainViewport();
+   if (SDL_GetTicks() < message_end_)
+      ImGui::GetForegroundDrawList()->AddText(ImVec2(viewport->Pos.x + 20, viewport->Pos.y + 20), IM_COL32_WHITE, message_.c_str());
+   if (!fullscreen_menu_)
+      return;
+
+   const float unit = ImGui::GetFontSize();
+   ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+   ImGui::SetNextWindowSize(ImVec2(unit * 26, 0));
+   if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup))
+      fullscreen_menu_ = false;
+   ImGui::Begin("##fullscreen_menu", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking);
+   if (ImGui::IsWindowAppearing())
+      ImGui::SetWindowFocus();
+
+   const ImVec2 wide(-1, 0);
+   bool close = ImGui::Button("Resume", wide);
+   if (ImGui::IsWindowAppearing())
+      ImGui::SetItemDefaultFocus();
+   if (!menu_disks_.empty())
+   {
+      ImGui::SeparatorText("Disk in df0");
+      const float line = ImGui::GetTextLineHeightWithSpacing();
+      ImGui::BeginChild("disks", ImVec2(0, line * (std::min<size_t>(menu_disks_.size(), 6) + 0.5f)), ImGuiChildFlags_NavFlattened);
+      for (const std::string& path : menu_disks_)
+      {
+         const std::string name = path.substr(path.find_last_of("/\\") + 1);
+         if (ImGui::Selectable(name.c_str(), path == df0_path_))
+         {
+            InsertDisk(path);
+            close = true;
+         }
+      }
+      ImGui::EndChild();
+   }
+   ImGui::Separator();
+   if (ImGui::Button("Save snapshot", wide))
+   {
+      SaveSnapshot(ConfigPath(QUICK_SNAPSHOT_FILE));
+      close = true;
+   }
+   if (ImGui::Button("Load snapshot", wide))
+   {
+      LoadSnapshot(ConfigPath(QUICK_SNAPSHOT_FILE));
+      close = true;
+   }
+   if (ImGui::Button("Reset", wide))
+   {
+      emu_handler_->Reset();
+      close = true;
+   }
+   if (ImGui::Button("Configuration...", wide))
+   {
+      config_edit_ = config_;
+      show_config_ = true;
+      close = true;
+   }
+   if (ImGui::Button("Quit", wide))
+      quit_ = true;
+   ImGui::End();
+   if (close)
+      fullscreen_menu_ = false;
 }
 
 void Application::DrawSpeedPopup()

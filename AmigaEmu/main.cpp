@@ -20,6 +20,8 @@ namespace
          "  --rom <file>         Kickstart ROM image (default : the one of the configuration, 'Kickstart 1.2.rom').\n"
          "  --hide               Do not display any window (implies --run).\n"
          "  --run                Start emulation at once, without waiting for the debugger.\n"
+         "  --fullscreen         Only the screen of the Amiga (implies --run). Menu : Pause key, or Back / View on the game\n"
+         "                       controller, which is also the joystick of port 2. Alt+Enter : back to the window.\n"
          "  --frames <n>         Quit after <n> emulated frames.\n"
          "  --screenshot <file>  Save the last frame (see --frames) to <file> (png).\n"
          "  --slow-ram <kb>      Slow RAM at $C00000 in KB : 0, 256, 512, 1024 or 1536 (default : the configuration, 512).\n"
@@ -93,6 +95,8 @@ int main(int argc, char* argv[])
       }
       else if (arg == "hide")
          options.hide = true;
+      else if (arg == "fullscreen")
+         options.fullscreen = true;
       else if (arg == "run")
          options.run = true;
       else if (arg == "dump")
