@@ -123,22 +123,24 @@ int Application::Run(const LaunchOptions& options)
             }
             continue;
          }
-         // Same for the disk
-         if (!options_.save_df0.empty())
+         // Same for the disks, one after the other
+         const int drive = !options_.save_disk[0].empty() ? 0 : 1;
+         if (!options_.save_disk[drive].empty())
          {
             if (!disk_requested_)
             {
                disk_requested_ = true;
-               emu_handler_->SaveDisk(options_.save_df0, [this](const std::string& error)
+               emu_handler_->SaveDisk(drive, options_.save_disk[drive], [this, drive](const std::string& error)
                {
-                  PostAction([this, error]()
+                  PostAction([this, drive, error]()
                   {
                      if (!error.empty())
                      {
                         fprintf(stderr, "Cannot save the disk : %s\n", error.c_str());
                         exit_code_ = 1;
                      }
-                     options_.save_df0.clear();
+                     options_.save_disk[drive].clear();
+                     disk_requested_ = false;
                   });
                });
             }
@@ -256,9 +258,11 @@ bool Application::InitEmulation()
       recording_ = true;
    }
 
-   // Disk given on the command line
+   // Disks given on the command line
    if (!options_.df0_path.empty())
-      InsertDisk(options_.df0_path);
+      InsertDisk(0, options_.df0_path);
+   if (!options_.df1_path.empty())
+      InsertDisk(1, options_.df1_path);
 
    if (options_.frames > 0)
       display_.SetFrameLimit(options_.frames);
@@ -282,8 +286,11 @@ bool Application::InitEmulation()
       running_.rom_path = options_.rom_path;
    if (options_.slow_ram_kb >= 0)
       running_.slow_ram_kb = static_cast<unsigned int>(options_.slow_ram_kb);
+   if (!options_.df1_path.empty())
+      running_.df1 = true;
    ApplyPorts();
-   emu_handler_->GetMotherboard()->GetSoundMixer()->GetDriveSound()->SetVolume(running_.drive_volume);
+   emu_handler_->GetMotherboard()->GetDiskController()->GetDiskDrive(1)->Connect(running_.df1);
+   emu_handler_->GetMotherboard()->GetSoundMixer()->SetDriveVolume(running_.drive_volume);
 
    // Memory configuration : must be set before the Kickstart sizes the memory
    emu_handler_->GetMotherboard()->GetBus()->SetSlowRamSize(running_.slow_ram_kb * 1024);
@@ -338,9 +345,10 @@ void Application::SaveConfig()
    settings.SetInt("emulation/speed", speed_percent_);
    config_.Save(settings);
 
-   // Disk status (df0-df3)
-   if (!df0_path_.empty())
-      settings.SetString("disk/df0_path_file", df0_path_);
+   // Disks (df0, df1)
+   for (int i = 0; i < 2; i++)
+      if (!disk_path_[i].empty())
+         settings.SetString("disk/df" + std::to_string(i) + "_path_file", disk_path_[i]);
 
    if (!settings.Save())
       fprintf(stderr, "Cannot save the configuration : %s\n", ConfigPath(CONFIG_FILE).c_str());
@@ -364,20 +372,21 @@ void Application::LoadConfig()
          bp_handler->CreateBreakpoint(str.c_str());
    }
 
-   // Last disk used : proposed by the file dialog, not inserted
-   df0_path_ = settings.GetString("disk/df0_path_file");
+   // Last disks used : proposed by the file dialog, not inserted
+   for (int i = 0; i < 2; i++)
+      disk_path_[i] = settings.GetString("disk/df" + std::to_string(i) + "_path_file");
 }
 
 /////////////////////////////////////////////////////////////////////////////
 // Actions
 /////////////////////////////////////////////////////////////////////////////
-void Application::InsertDisk(const std::string& path)
+void Application::InsertDisk(int drive, const std::string& path)
 {
    Disk* disk = new Disk(path, emu_handler_.get());
    if (disk->IsValid())
    {
-      emu_handler_->GetMotherboard()->GetDiskController()->GetDiskDrive(0)->InsertDisk(disk);
-      df0_path_ = path;
+      emu_handler_->GetMotherboard()->GetDiskController()->GetDiskDrive(drive)->InsertDisk(disk);
+      disk_path_[drive] = path;
    }
    else
    {
@@ -388,14 +397,14 @@ void Application::InsertDisk(const std::string& path)
    }
 }
 
-void Application::EjectDisk()
+void Application::EjectDisk(int drive)
 {
-   emu_handler_->GetMotherboard()->GetDiskController()->GetDiskDrive(0)->Eject();
+   emu_handler_->GetMotherboard()->GetDiskController()->GetDiskDrive(drive)->Eject();
 }
 
-void Application::SaveDisk(const std::string& path)
+void Application::SaveDisk(int drive, const std::string& path)
 {
-   emu_handler_->SaveDisk(path, [this](const std::string& error)
+   emu_handler_->SaveDisk(drive, path, [this](const std::string& error)
    {
       PostAction([this, error]()
       {
@@ -499,14 +508,18 @@ void Application::OnFile(void* userdata, const char* const* filelist, int)
    }
 }
 
-void Application::AskInsertDisk()
+void Application::AskInsertDisk(int drive)
 {
-   AskFile(false, "Insert a disk in df0", "adf", df0_path_, [this](const std::string& path) { InsertDisk(path); });
+   // df1 used for the first time : most often the folder of df0
+   const std::string title = "Insert a disk in df" + std::to_string(drive);
+   AskFile(false, title.c_str(), "adf", disk_path_[drive].empty() ? disk_path_[0] : disk_path_[drive],
+      [this, drive](const std::string& path) { InsertDisk(drive, path); });
 }
 
-void Application::AskSaveDisk()
+void Application::AskSaveDisk(int drive)
 {
-   AskFile(true, "Save the disk of df0", "adf", df0_path_, [this](const std::string& path) { SaveDisk(path); });
+   const std::string title = "Save the disk of df" + std::to_string(drive);
+   AskFile(true, title.c_str(), "adf", disk_path_[drive], [this, drive](const std::string& path) { SaveDisk(drive, path); });
 }
 
 void Application::AskRom()
@@ -545,9 +558,12 @@ void Application::LoadSnapshot(const std::string& path)
          }
          message_ = error.empty() ? "Snapshot loaded" : "Snapshot not loaded : " + error;
          message_end_ = SDL_GetTicks() + (error.empty() ? 3000 : 10000);
-         // The snapshot brings its slow RAM
+         // The snapshot brings its slow RAM and its drives
          if (error.empty())
+         {
+            running_.df1 = emu_handler_->GetMotherboard()->GetDiskController()->GetDiskDrive(1)->IsConnected();
             running_.slow_ram_kb = emu_handler_->GetMotherboard()->GetBus()->GetSlowRamSize() / 1024;
+         }
       });
    });
 }
@@ -677,7 +693,7 @@ void Application::ProcessEvent(const SDL_Event& event)
    case SDL_EVENT_DROP_FILE:
       // Dropped file : inserted in df0
       if (event.drop.data != nullptr)
-         InsertDisk(event.drop.data);
+         InsertDisk(0, event.drop.data);
       break;
    case SDL_EVENT_KEY_DOWN:
       // Key chosen for a joystick in the configuration (Escape : no change)
@@ -858,15 +874,19 @@ void Application::DrawMenu()
 
    if (ImGui::BeginMenu("Disk drive"))
    {
-      if (ImGui::BeginMenu("Df0:"))
+      for (int drive = 0; drive < 2; drive++)
       {
-         if (ImGui::MenuItem("Insert disk..."))
-            AskInsertDisk();
-         if (ImGui::MenuItem("Save disk as..."))
-            AskSaveDisk();
-         if (ImGui::MenuItem("Eject disk"))
-            EjectDisk();
-         ImGui::EndMenu();
+         // df1 : connected in the configuration
+         if (ImGui::BeginMenu(drive == 0 ? "Df0:" : "Df1:", drive == 0 || running_.df1))
+         {
+            if (ImGui::MenuItem("Insert disk..."))
+               AskInsertDisk(drive);
+            if (ImGui::MenuItem("Save disk as..."))
+               AskSaveDisk(drive);
+            if (ImGui::MenuItem("Eject disk"))
+               EjectDisk(drive);
+            ImGui::EndMenu();
+         }
       }
       ImGui::EndMenu();
    }
@@ -927,7 +947,7 @@ void Application::ToggleFullscreenMenu()
    // The other disks of a game are most often in the same folder
    menu_disks_.clear();
    std::error_code error;
-   const std::filesystem::path folder = std::filesystem::u8path(df0_path_).parent_path();
+   const std::filesystem::path folder = std::filesystem::u8path(disk_path_[0]).parent_path();
    for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
    {
       const std::string path = it->path().u8string();
@@ -967,9 +987,9 @@ void Application::DrawFullscreenMenu()
       for (const std::string& path : menu_disks_)
       {
          const std::string name = path.substr(path.find_last_of("/\\") + 1);
-         if (ImGui::Selectable(name.c_str(), path == df0_path_))
+         if (ImGui::Selectable(name.c_str(), path == disk_path_[0]))
          {
-            InsertDisk(path);
+            InsertDisk(0, path);
             close = true;
          }
       }
@@ -977,7 +997,12 @@ void Application::DrawFullscreenMenu()
    }
    if (ImGui::Button(menu_disks_.empty() ? "Insert a disk..." : "Other disk...", wide))
    {
-      AskInsertDisk();
+      AskInsertDisk(0);
+      close = true;
+   }
+   if (running_.df1 && ImGui::Button("Disk in df1...", wide))
+   {
+      AskInsertDisk(1);
       close = true;
    }
    ImGui::Separator();

@@ -49,7 +49,7 @@ void Application::ApplyConfig(const Configuration& config)
    running_.keys[1] = config_.keys[1];
    ApplyPorts();
    running_.drive_volume = config_.drive_volume;
-   emu_handler_->GetMotherboard()->GetSoundMixer()->GetDriveSound()->SetVolume(running_.drive_volume);
+   emu_handler_->GetMotherboard()->GetSoundMixer()->SetDriveVolume(running_.drive_volume);
 
    // New machine : power off, then on
    if (!config_.SameMachine(running_) || rom_missing_)
@@ -57,8 +57,9 @@ void Application::ApplyConfig(const Configuration& config)
       running_.model = config_.model;
       running_.rom_path = config_.rom_path;
       running_.slow_ram_kb = config_.slow_ram_kb;
+      running_.df1 = config_.df1;
       ReleaseAllKeys();
-      emu_handler_->PowerOn(running_.rom_path, running_.slow_ram_kb);
+      emu_handler_->PowerOn(running_.rom_path, running_.slow_ram_kb, running_.df1);
       if (rom_missing_)
       {
          rom_missing_ = false;
@@ -307,6 +308,13 @@ void Application::DrawMachineTab()
    ImGui::Text("Fast RAM");
    ImGui::SameLine(label_width);
    ImGui::TextDisabled("None (not emulated)");
+
+   // Disk drives
+   ImGui::Spacing();
+   ImGui::AlignTextToFramePadding();
+   ImGui::Text("Disk drives");
+   ImGui::SameLine(label_width);
+   ImGui::Checkbox("External drive (df1)", &config_edit_.df1);
 }
 
 void Application::DrawSoundTab()

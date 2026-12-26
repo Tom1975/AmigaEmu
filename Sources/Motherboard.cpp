@@ -52,7 +52,8 @@ Motherboard::Motherboard() : m68k_(), debug_count_(0), count_E_(0), cia_a_(this,
    bitplanes_.Init(this);
    paula_.SetIntPin(m68k_.GetIntPin());
    paula_.SetDiskController(&drive_);
-   drive_.GetDiskDrive(0)->SetSound(sound_mixer_.GetDriveSound());    // The only drive connected
+   for (int i = 0; i < SoundMixer::DRIVES; i++)
+      drive_.GetDiskDrive(i)->SetSound(sound_mixer_.GetDriveSound(i));
    agnus_.Init(this);
    denise_.Init(this , &bitplanes_, &agnus_.diwstrt_, &agnus_.diwstop_);
 

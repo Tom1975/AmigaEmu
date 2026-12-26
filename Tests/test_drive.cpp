@@ -95,8 +95,7 @@ TEST(Drive, HeadAfterTheLastCylinder)
    EXPECT_EQ(drive->GetTrack(), DiskDrive::LAST_CYLINDER);
    EXPECT_EQ(drive->ReadAndAdvance(), 0);
    drive->WriteAndAdvance(0x4489);
-   EXPECT_EQ(drive->Advance(), 0);
-   EXPECT_EQ(drive->GetHeadPosition(), 33u);
+   EXPECT_EQ(drive->GetHeadPosition(), 32u);
    drive->Rotate(Track::DEFAULT_SIZE, true);
    EXPECT_TRUE(drive->GetINDEX());
 
@@ -146,4 +145,61 @@ TEST(Drive, SingleSidedDisk)
    Select(controller, 0, true);
    drive->SetSIDE(true);
    EXPECT_EQ(drive->ReadAndAdvance(), 0);
+}
+
+// The external drive answers when it is connected : 32 bits of identification at 0 (/RDY low), motor off
+TEST(Drive, ExternalDriveIdentification)
+{
+   DiskController controller;
+   controller.Init(nullptr, nullptr);
+   controller.GetDiskDrive(1)->Connect(true);
+   Select(controller, 1, true);
+   for (int i = 0; i < 32; i++)
+   {
+      Select(controller, 1, false);
+      EXPECT_TRUE(controller.GetRDY()) << i;
+   }
+   // Not DF0 : the line stays high
+   Select(controller, 0, false);
+   EXPECT_FALSE(controller.GetRDY());
+}
+
+// The DMA uses the selected drive, the disk of the other one goes on turning
+TEST(Drive, DmaOnTheSelectedDrive)
+{
+   DiskController controller;
+   controller.Init(nullptr, nullptr);
+   controller.GetDiskDrive(1)->Connect(true);
+   DiskDrive* drives[2] = { controller.GetDiskDrive(0), controller.GetDiskDrive(1) };
+   for (int i = 0; i < 2; i++)
+   {
+      drives[i]->InsertDisk(NewDisk(160));
+      Select(controller, i, true);
+   }
+   auto word = [&](int drive, size_t position)
+   {
+      const Track& track = drives[drive]->GetDisk()->side_[0].track_[0];
+      unsigned short value = 0;
+      for (size_t i = 0; i < 16; i++)
+         value = static_cast<unsigned short>((value << 1) | track.bitstream_[position + i]);
+      return value;
+   };
+   const unsigned short before = word(0, 0);
+
+   // DF1 selected, both motors on
+   controller.WriteNextWord(0x1234);
+   EXPECT_EQ(word(1, 0), 0x1234);
+   EXPECT_EQ(word(0, 0), before);
+   EXPECT_EQ(drives[0]->GetHeadPosition(), 16u);
+   EXPECT_EQ(drives[1]->GetHeadPosition(), 16u);
+   EXPECT_EQ(controller.ReadNextWord(), word(1, 16));
+
+   // DF0
+   Select(controller, 0, true);
+   drives[0]->Rotate(Track::DEFAULT_SIZE - 32, false);
+   EXPECT_EQ(controller.ReadNextWord(), before);
+
+   // None
+   controller.SetCmd(0xFF, 0xFF);
+   EXPECT_EQ(controller.ReadNextWord(), 0);
 }
