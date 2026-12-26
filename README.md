@@ -194,6 +194,9 @@ AmigaEmu --hide --rom kick12.rom --df0 disk.adf --frames 300 --screenshot out.pn
 
 Drag'n'drop a disk image on the window to insert it in df0.
 
+On Linux and in fullscreen, files are chosen in a window of the emulator itself : it needs nothing from the system, and
+works with a game controller. It opens in the folder of the last disk used.
+
 The speed is set in the "Speed" menu, and the status bar shows the speed really reached. The pitch of the
 sound follows the speed, like a tape.
 

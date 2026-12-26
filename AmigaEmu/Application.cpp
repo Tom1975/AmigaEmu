@@ -275,7 +275,9 @@ bool Application::InitEmulation()
       fprintf(stderr, "%s\n", message.c_str());
       if (!interactive)
          return false;
-      SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "AmigaEmu", (message + "\nChoose a Kickstart in the configuration.").c_str(), window_);
+      // Not in fullscreen : it cannot be closed with a game controller. The configuration says it too
+      if (!options_.fullscreen)
+         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "AmigaEmu", (message + "\nChoose a Kickstart in the configuration.").c_str(), window_);
       rom_missing_ = true;
       config_edit_ = config_;
       show_config_ = true;
@@ -359,6 +361,8 @@ void Application::InsertDisk(const std::string& path)
    else
    {
       fprintf(stderr, "Cannot load disk image : %s\n", path.c_str());
+      message_ = "Cannot load the disk image " + path;
+      message_end_ = SDL_GetTicks() + 10000;
       delete disk;
    }
 }
@@ -399,55 +403,77 @@ void Application::RunPostedActions()
       action();
 }
 
-void Application::OnOpenDisk(void* userdata, const char* const* filelist, int)
+// Dialog of the system asked : what to do with the answer
+struct Application::FileRequest
 {
-   if (filelist == nullptr || filelist[0] == nullptr)
+   Application* app;
+   bool save;
+   std::string title, extension, filter, start;
+   std::function<void(const std::string&)> result;
+   SDL_DialogFileFilter filters[2];
+};
+
+void Application::AskFile(bool save, const char* title, const char* extension, const std::string& start,
+   std::function<void(const std::string&)> result)
+{
+   // Linux : the dialog of the system needs a portal or zenity, and may be shown nowhere without telling it.
+   // Fullscreen : it cannot be used with a game controller
+#ifdef SDL_PLATFORM_LINUX
+   const bool browser = true;
+#else
+   const bool browser = fullscreen_;
+#endif
+   if (browser)
+   {
+      file_browser_.Open(title, extension, start, save, std::move(result));
       return;
-   Application* app = static_cast<Application*>(userdata);
-   const std::string path = filelist[0];
-   app->PostAction([app, path]() { app->InsertDisk(path); });
+   }
+
+   FileRequest* request = new FileRequest{ this, save, title, extension, "", start, std::move(result), {} };
+   char upper[8] = {};
+   SDL_strlcpy(upper, extension, sizeof(upper));
+   SDL_strupr(upper);
+   request->filter = request->extension + ";" + upper;
+   request->filters[0] = { request->title.c_str(), request->filter.c_str() };
+   request->filters[1] = { "All files", "*" };
+   const char* location = request->start.empty() ? nullptr : request->start.c_str();
+   if (save)
+      SDL_ShowSaveFileDialog(OnFile, request, window_, request->filters, 1, location);
+   else
+      SDL_ShowOpenFileDialog(OnFile, request, window_, request->filters, 2, location, false);
 }
 
-void Application::OnSaveWav(void* userdata, const char* const* filelist, int)
+void Application::OnFile(void* userdata, const char* const* filelist, int)
 {
-   if (filelist == nullptr || filelist[0] == nullptr)
-      return;
-   Application* app = static_cast<Application*>(userdata);
-   std::string path = filelist[0];
-   if (path.size() < 4 || SDL_strcasecmp(path.c_str() + path.size() - 4, ".wav") != 0)
-      path += ".wav";
-   app->PostAction([app, path]()
+   std::shared_ptr<FileRequest> request(static_cast<FileRequest*>(userdata));
+   Application* app = request->app;
+   if (filelist == nullptr)
    {
-      app->emu_handler_->RecordSound(path);
-      app->recording_ = true;
-   });
+      // No dialog on this system
+      fprintf(stderr, "File dialog : %s\n", SDL_GetError());
+      app->PostAction([app, request]()
+      {
+         app->file_browser_.Open(request->title, request->extension, request->start, request->save, request->result);
+      });
+   }
+   else if (filelist[0] != nullptr)
+   {
+      std::string path = filelist[0];
+      const std::string end = "." + request->extension;
+      if (request->save && (path.size() < end.size() || SDL_strcasecmp(path.c_str() + path.size() - end.size(), end.c_str()) != 0))
+         path += end;
+      app->PostAction([request, path]() { request->result(path); });
+   }
 }
 
 void Application::AskInsertDisk()
 {
-   static const SDL_DialogFileFilter filters[] = {
-      { "Amiga disk images", "adf;ADF;ipf;IPF" },
-      { "All files", "*" },
-   };
-   SDL_ShowOpenFileDialog(OnOpenDisk, this, window_, filters, 2, df0_path_.empty() ? nullptr : df0_path_.c_str(), false);
-}
-
-void Application::OnOpenRom(void* userdata, const char* const* filelist, int)
-{
-   if (filelist == nullptr || filelist[0] == nullptr)
-      return;
-   Application* app = static_cast<Application*>(userdata);
-   const std::string path = filelist[0];
-   app->PostAction([app, path]() { app->config_edit_.rom_path = path; });
+   AskFile(false, "Insert a disk in df0", "adf", df0_path_, [this](const std::string& path) { InsertDisk(path); });
 }
 
 void Application::AskRom()
 {
-   static const SDL_DialogFileFilter filters[] = {
-      { "Kickstart ROM", "rom;ROM;bin;BIN" },
-      { "All files", "*" },
-   };
-   SDL_ShowOpenFileDialog(OnOpenRom, this, window_, filters, 2, config_edit_.rom_path.empty() ? nullptr : config_edit_.rom_path.c_str(), false);
+   AskFile(false, "Kickstart ROM", "rom", config_edit_.rom_path, [this](const std::string& path) { config_edit_.rom_path = path; });
 }
 
 // Snapshots
@@ -488,42 +514,31 @@ void Application::LoadSnapshot(const std::string& path)
    });
 }
 
-void Application::OnSaveSnapshot(void* userdata, const char* const* filelist, int)
-{
-   if (filelist == nullptr || filelist[0] == nullptr)
-      return;
-   Application* app = static_cast<Application*>(userdata);
-   std::string path = filelist[0];
-   if (path.size() < 4 || SDL_strcasecmp(path.c_str() + path.size() - 4, ".uss") != 0)
-      path += ".uss";
-   app->PostAction([app, path]() { app->SaveSnapshot(path); });
-}
-
-void Application::OnLoadSnapshot(void* userdata, const char* const* filelist, int)
-{
-   if (filelist == nullptr || filelist[0] == nullptr)
-      return;
-   Application* app = static_cast<Application*>(userdata);
-   const std::string path = filelist[0];
-   app->PostAction([app, path]() { app->LoadSnapshot(path); });
-}
-
 void Application::AskSaveSnapshot()
 {
-   static const SDL_DialogFileFilter filters[] = { { "Snapshots", "uss" } };
-   SDL_ShowSaveFileDialog(OnSaveSnapshot, this, window_, filters, 1, nullptr);
+   AskFile(true, "Save a snapshot", "uss", snapshot_path_, [this](const std::string& path)
+   {
+      snapshot_path_ = path;
+      SaveSnapshot(path);
+   });
 }
 
 void Application::AskLoadSnapshot()
 {
-   static const SDL_DialogFileFilter filters[] = { { "Snapshots", "uss;USS" }, { "All files", "*" } };
-   SDL_ShowOpenFileDialog(OnLoadSnapshot, this, window_, filters, 2, nullptr, false);
+   AskFile(false, "Load a snapshot", "uss", snapshot_path_, [this](const std::string& path)
+   {
+      snapshot_path_ = path;
+      LoadSnapshot(path);
+   });
 }
 
 void Application::AskRecordSound()
 {
-   static const SDL_DialogFileFilter filters[] = { { "WAV", "wav" } };
-   SDL_ShowSaveFileDialog(OnSaveWav, this, window_, filters, 1, nullptr);
+   AskFile(true, "Record the sound", "wav", "", [this](const std::string& path)
+   {
+      emu_handler_->RecordSound(path);
+      recording_ = true;
+   });
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -736,6 +751,7 @@ void Application::DrawFrame()
    }
    DrawSpeedPopup();
    DrawConfigWindow();
+   file_browser_.Draw();
 
    cpu_window_->Draw();
    memory_window_->Draw();
@@ -918,6 +934,11 @@ void Application::DrawFullscreenMenu()
          }
       }
       ImGui::EndChild();
+   }
+   if (ImGui::Button(menu_disks_.empty() ? "Insert a disk..." : "Other disk...", wide))
+   {
+      AskInsertDisk();
+      close = true;
    }
    ImGui::Separator();
    if (ImGui::Button("Save snapshot", wide))

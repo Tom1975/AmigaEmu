@@ -9,6 +9,7 @@
 
 #include "AmigaEmulation.h"
 #include "Display.h"
+#include "FileBrowser.h"
 #include "ToolWindows.h"
 #include "KeyMap.h"
 #include "Configuration.h"
@@ -67,7 +68,7 @@ private:
    void ToggleFullscreenMenu();
    void DrawFullscreenMenu();
    // The controller drives the user interface, not the Amiga
-   bool IsGamepadForMenu() const { return fullscreen_ && (fullscreen_menu_ || show_config_); }
+   bool IsGamepadForMenu() const { return fullscreen_ && (fullscreen_menu_ || show_config_ || file_browser_.IsOpen()); }
    void DrawConfigWindow();
    void DrawMachineTab();
    void DrawPortsTab();
@@ -107,14 +108,15 @@ private:
    void AskLoadSnapshot();
    void ShowDebugger();
 
+   // File dialog : the one of the system, or the one of the emulator
+   struct FileRequest;
+   void AskFile(bool save, const char* title, const char* extension, const std::string& start,
+      std::function<void(const std::string&)> result);
+   static void OnFile(void* userdata, const char* const* filelist, int filter);
+
    // File dialogs answer from any thread : the result is applied by the UI thread
    void PostAction(std::function<void()> action);
    void RunPostedActions();
-   static void OnOpenDisk(void* userdata, const char* const* filelist, int filter);
-   static void OnSaveWav(void* userdata, const char* const* filelist, int filter);
-   static void OnOpenRom(void* userdata, const char* const* filelist, int filter);
-   static void OnSaveSnapshot(void* userdata, const char* const* filelist, int filter);
-   static void OnLoadSnapshot(void* userdata, const char* const* filelist, int filter);
 
    LaunchOptions options_;
    bool quit_;
@@ -154,6 +156,8 @@ private:
    std::atomic<unsigned char> scripted_joystick_[2] = {};   // Joystick actions of the script
    bool fullscreen_ = false;
    bool fullscreen_menu_ = false;
+   FileBrowser file_browser_;
+   std::string snapshot_path_;             // Last one chosen
    std::vector<std::string> menu_disks_;   // Disk images in the folder of the current one
    bool open_speed_popup_;
    int custom_speed_;
