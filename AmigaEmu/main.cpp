@@ -17,6 +17,7 @@ namespace
          "  -h, --help           Display this help.\n"
          "  -v, --version        Display version information.\n"
          "  --df0 <file>         Disk image to insert in df0.\n"
+         "  --df1 <file>         Same for df1, the external drive (connected for this run).\n"
          "  --rom <file>         Kickstart ROM image (default : the one of the configuration, 'Kickstart 1.2.rom').\n"
          "  --hide               Do not display any window (implies --run).\n"
          "  --run                Start emulation at once, without waiting for the debugger.\n"
@@ -37,6 +38,7 @@ namespace
          "  --snapshot <file>    Load a snapshot at start. Same Kickstart as when it was saved.\n"
          "  --save-snapshot <file>  Save a snapshot when the frame limit is reached.\n"
          "  --save-df0 <file>    Save the disk of df0, with what was written on it, when the frame limit is reached (ADF).\n"
+         "  --save-df1 <file>    Same for the disk of df1.\n"
          "  --shots <n,...>      Also save frames n,... to <screenshot>_<n>.png (needs --screenshot).\n",
          program);
    }
@@ -122,6 +124,10 @@ int main(int argc, char* argv[])
       {
          if (!next_value(options.df0_path)) return 1;
       }
+      else if (arg == "df1")
+      {
+         if (!next_value(options.df1_path)) return 1;
+      }
       else if (arg == "rom")
       {
          if (!next_value(options.rom_path)) return 1;
@@ -142,9 +148,9 @@ int main(int argc, char* argv[])
       {
          if (!next_value(options.save_snapshot)) return 1;
       }
-      else if (arg == "save-df0")
+      else if (arg == "save-df0" || arg == "save-df1")
       {
-         if (!next_value(options.save_df0)) return 1;
+         if (!next_value(options.save_disk[arg == "save-df1" ? 1 : 0])) return 1;
       }
       else if (arg == "keys")
       {

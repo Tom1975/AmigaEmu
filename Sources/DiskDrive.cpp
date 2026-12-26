@@ -120,14 +120,6 @@ void DiskDrive::SetSIDE(bool set)
    head_ %= TurnSize();
 }
 
-unsigned char DiskDrive::Advance()
-{
-   if (!motor_ || disk_inserted_ == nullptr) return 0;
-   NextBit();
-   const Track* track = CurrentTrack();
-   return track != nullptr ? track->bitstream_[head_] : 0;
-}
-
 void DiskDrive::Rotate(unsigned int bits, bool index_pin)
 {
    if (!motor_ || disk_inserted_ == nullptr) return;

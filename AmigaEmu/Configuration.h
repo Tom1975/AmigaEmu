@@ -41,6 +41,7 @@ struct Configuration
    std::string model = "A500";
    std::string rom_path = "Kickstart 1.2.rom";
    unsigned int slow_ram_kb = 512;      // A501 trapdoor expansion
+   bool df1 = false;                    // External disk drive
 
    // Controller ports : [0] = port 1, [1] = port 2
    PortInput port[2] = { PortInput::MOUSE, PortInput::KEYS_A };

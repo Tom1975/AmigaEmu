@@ -224,13 +224,17 @@ void AmigaEmulation::Reset()
    PushAction(std::bind(&AmigaEmulation::ActionReset, this));
 }
 
-void AmigaEmulation::PowerOn(const std::string& rom_path, unsigned int slow_ram_kb)
+void AmigaEmulation::PowerOn(const std::string& rom_path, unsigned int slow_ram_kb, bool df1)
 {
-   PushAction([this, rom_path, slow_ram_kb]()
+   PushAction([this, rom_path, slow_ram_kb, df1]()
    {
       if (!motherboard_->LoadRom(rom_path.c_str()))
          fprintf(stderr, "Cannot load the ROM %s\n", rom_path.c_str());
       motherboard_->GetBus()->SetSlowRamSize(slow_ram_kb * 1024);
+      DiskDrive* drive = motherboard_->GetDiskController()->GetDiskDrive(1);
+      drive->Connect(df1);
+      if (!df1)
+         drive->Eject();
       motherboard_->PowerOn();
    });
 }
@@ -255,14 +259,14 @@ void AmigaEmulation::SaveSnapshot(const std::string& path, SnapshotDone done)
    });
 }
 
-void AmigaEmulation::SaveDisk(const std::string& path, SnapshotDone done)
+void AmigaEmulation::SaveDisk(int drive, const std::string& path, SnapshotDone done)
 {
-   PushAction([this, path, done]()
+   PushAction([this, drive, path, done]()
    {
       std::string error;
-      Disk* disk = motherboard_->GetDiskController()->GetDiskDrive(0)->GetDisk();
+      Disk* disk = motherboard_->GetDiskController()->GetDiskDrive(drive)->GetDisk();
       if (disk == nullptr)
-         error = "no disk in df0";
+         error = "no disk in df" + std::to_string(drive);
       else
          disk->SaveFile(path, error);
       done(error);

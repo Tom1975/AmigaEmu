@@ -35,7 +35,8 @@ struct LaunchOptions
    int speed = -1;                 // Speed in %, 0 : as fast as possible, -1 : last one used (100 % with hide)
    std::string load_snapshot;      // Snapshot loaded at start
    std::string save_snapshot;      // Snapshot saved when quitting on frame limit
-   std::string save_df0;           // Disk of df0 saved to this ADF when quitting on frame limit
+   std::string df1_path;           // Disk to insert in df1, which is then connected
+   std::string save_disk[2];       // Disks of df0 and df1 saved to these ADF when quitting on frame limit
    std::string wav_path;           // Record the sound to this file
    std::string keys;               // Scripted key presses, see KeyMap::ParseScript
    std::vector<unsigned int> shots; // Frames saved as <screenshot>_<frame>.png
@@ -107,12 +108,12 @@ private:
    void UpdateGamepad();
 
    // Actions
-   void InsertDisk(const std::string& path);
-   void EjectDisk();
-   void SaveDisk(const std::string& path);
-   void AskSaveDisk();
+   void InsertDisk(int drive, const std::string& path);
+   void EjectDisk(int drive);
+   void SaveDisk(int drive, const std::string& path);
+   void AskSaveDisk(int drive);
    void SetSpeed(int percent);
-   void AskInsertDisk();
+   void AskInsertDisk(int drive);
    void AskRecordSound();
    void AskRom();
    void SaveSnapshot(const std::string& path);
@@ -135,14 +136,14 @@ private:
    bool quit_;
    int exit_code_ = 0;
    bool snapshot_requested_ = false;   // --save-snapshot : being written
-   bool disk_requested_ = false;       // --save-df0 : being written
+   bool disk_requested_ = false;       // --save-df0, --save-df1 : being written
    std::string message_;               // In the status bar, until message_end_ (SDL ticks)
    unsigned long long message_end_ = 0;
 
    // Emulation
    Display display_;
    std::unique_ptr<AmigaEmulation> emu_handler_;
-   std::string df0_path_;
+   std::string disk_path_[2];          // Last disk of df0 and df1
    int speed_percent_;
    bool recording_;
 

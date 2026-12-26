@@ -36,8 +36,11 @@ public:
    void SetLedFilter(bool on) { analog_.SetLedFilter(on); }
    bool GetLedFilter() const { return analog_.GetLedFilter(); }
 
-   // Noises of the disk drive : played on the device, not recorded (the WAV file is the audio output of the Amiga)
-   DriveSound* GetDriveSound() { return &drive_sound_; }
+   // Noises of the disk drives (df0, df1) : played on the device, not recorded (the WAV file is the audio output of
+   // the Amiga)
+   static const int DRIVES = 2;
+   DriveSound* GetDriveSound(int drive) { return &drive_sound_[drive]; }
+   void SetDriveVolume(int percent) { for (DriveSound& sound : drive_sound_) sound.SetVolume(percent); }
 
    // Emulation speed in %. The sound is played at the same speed (so is its pitch, like a tape).
    // 0 (unlimited) : no sound on the device.
@@ -65,7 +68,7 @@ private:
 
    // The drive needs less samples than the analog stage. Each one is held : the images are removed by the resampler
    static const int DRIVE_DECIMATION = 10;
-   DriveSound drive_sound_;
+   DriveSound drive_sound_[DRIVES];
    int drive_count_;
    float drive_level_;
 

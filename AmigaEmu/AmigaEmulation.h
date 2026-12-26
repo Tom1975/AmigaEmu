@@ -45,7 +45,7 @@ public:
    // Main functions
    void Reset();
    // Power off, new machine (Kickstart, slow RAM), power on. The ROM must be valid (see RomInfo)
-   void PowerOn(const std::string& rom_path, unsigned int slow_ram_kb);
+   void PowerOn(const std::string& rom_path, unsigned int slow_ram_kb, bool df1);
    void Break();
    void Step();
    void Run();
@@ -77,8 +77,8 @@ public:
    void SaveSnapshot(const std::string& path, SnapshotDone done);
    void LoadSnapshot(const std::string& path, SnapshotDone done);
 
-   // Write the disk of df0, with what the Amiga wrote on it, to an ADF file. done : as for the snapshots
-   void SaveDisk(const std::string& path, SnapshotDone done);
+   // Write the disk of a drive, with what the Amiga wrote on it, to an ADF file. done : as for the snapshots
+   void SaveDisk(int drive, const std::string& path, SnapshotDone done);
 
    // Record the sound to a WAV file. An empty path stops the record
    void RecordSound(const std::string& path);
