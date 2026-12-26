@@ -31,6 +31,7 @@ set(SRCS
 	test_audio_output.cpp
 	test_cia.cpp
 	test_keyboard.cpp
+	test_keyboard_layout.cpp
 	test_sprites.cpp
 	test_collisions.cpp
 	test_playfield.cpp

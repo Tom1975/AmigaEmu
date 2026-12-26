@@ -10,6 +10,7 @@
 #include "AmigaEmulation.h"
 #include "Display.h"
 #include "FileBrowser.h"
+#include "ScreenKeyboard.h"
 #include "ToolWindows.h"
 #include "KeyMap.h"
 #include "Configuration.h"
@@ -65,19 +66,24 @@ private:
    void DrawScreen(float status_height);
    void DrawStatusBar(float status_height);
    void DrawSpeedPopup();
-   // Fullscreen : menu that can be used with a game controller, instead of the menu bar
    void SetFullscreen(bool fullscreen);
-   void ToggleFullscreenMenu();
-   void DrawFullscreenMenu();
+   // Menu for the game controller, also the only one in fullscreen. The Amiga is stopped behind it
+   void ToggleGameMenu();
+   void DrawGameMenu();
+   void DrawMessage();
    // The controller drives the user interface, not the Amiga
-   bool IsGamepadForMenu() const { return fullscreen_ && (fullscreen_menu_ || show_config_ || file_browser_.IsOpen()); }
+   bool IsGamepadForMenu() const { return gamepad_ != nullptr && (game_menu_ || show_config_ || file_browser_.IsOpen()); }
    void DrawConfigWindow();
    void DrawMachineTab();
    void DrawPortsTab();
+   void DrawGamepadTab();
    void DrawSoundTab();
 
    // Keyboard
    void HostKey(int scancode, bool down);
+   // Who presses a key. Each key is a switch of the matrix of the keyboard : closed as long as one of them holds it
+   enum KeySource : unsigned char { HOST_KEYBOARD = 1, PAD_BUTTONS = 2, SCREEN_KEYBOARD = 4 };
+   void SetKey(int code, KeySource source, bool down);
    void ReleaseAllKeys();
    // Emulation thread, at each VSync : scripted keys and screenshots
    void OnVSync(unsigned int frame);
@@ -95,7 +101,11 @@ private:
    // Joysticks : from the keyboard (keys of the configuration) or the game controller
    void UpdateJoysticks();
    bool IsJoystickKey(int scancode) const;
-   void OpenGamepad();
+   // Game controller : the one whose buttons were used last (a console may have several, some of them virtual)
+   void OpenGamepads();
+   void CloseGamepads();
+   void SelectGamepad(SDL_Gamepad* gamepad);
+   void UpdateGamepad();
 
    // Actions
    void InsertDisk(int drive, const std::string& path);
@@ -147,7 +157,20 @@ private:
    RomInfo rom_info_;
    int capture_set_;               // Key being chosen (set, action), -1 : none
    int capture_action_;
+   static const int CONFIG_TABS = 4;
+   int config_tab_ = 0;
+   bool ui_busy_ = false;          // List open or text typed in the last frame : B only leaves it
+
+   // Game controller
    SDL_Gamepad* gamepad_;
+   std::vector<SDL_Gamepad*> gamepads_;
+   ScreenKeyboard screen_keyboard_;
+   unsigned int pad_pressed_ = 0;       // Buttons held (Gamepad::Bit)
+   unsigned int pad_ignored_ = 0;       // Held since the controller drove something else : nothing until released
+   bool pad_in_menu_ = false;
+   unsigned char pad_joystick_ = 0;     // Bits of ControllerPort
+   float pad_mouse_x_ = 0, pad_mouse_y_ = 0;    // Part of a count not sent yet
+   unsigned long long pad_time_ = 0;    // Last update, in ns
 
    // Window
    SDL_Window* window_;
@@ -155,12 +178,12 @@ private:
    SDL_Texture* screen_texture_;
    std::vector<unsigned int> frame_pixels_;
    bool mouse_buttons_[3];
-   bool keys_down_[128];          // Amiga keys pressed from the host keyboard
+   unsigned char keys_down_[128]; // Amiga keys pressed : KeySource
    std::vector<KeyMap::ScriptedKey> scripted_keys_;
    size_t next_scripted_key_;
    std::atomic<unsigned char> scripted_joystick_[2] = {};   // Joystick actions of the script
    bool fullscreen_ = false;
-   bool fullscreen_menu_ = false;
+   bool game_menu_ = false;
    FileBrowser file_browser_;
    std::string snapshot_path_;             // Last one chosen
    std::vector<std::string> menu_disks_;   // Disk images in the folder of the current one

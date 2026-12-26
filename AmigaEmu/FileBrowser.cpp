@@ -6,6 +6,7 @@
 
 #include "imgui.h"
 #include "imgui_stdlib.h"
+#include "Gamepad.h"
 
 namespace fs = std::filesystem;
 
@@ -32,8 +33,11 @@ void FileBrowser::Open(const std::string& title, const std::string& extension, c
 
    // Last folder used, or the one of the user
    std::error_code error;
-   const fs::path path = fs::u8path(start);
+   const fs::path path = start.empty() ? fs::path() : fs::absolute(fs::u8path(start), error);
    const fs::path folder = fs::is_directory(path, error) ? path : path.parent_path();
+   if (save && folder != path)
+      name_ = path.filename().u8string();
+   focus_save_ = !name_.empty();
    if (!folder.empty() && ReadFolder(folder.u8string()))
       return;
    const char* home = SDL_GetUserFolder(SDL_FOLDER_HOME);
@@ -122,7 +126,8 @@ void FileBrowser::Draw()
       if (focus_list_)
       {
          ImGui::SetScrollY(0);
-         ImGui::SetKeyboardFocusHere();
+         if (!focus_save_)
+            ImGui::SetKeyboardFocusHere();
          focus_list_ = false;
       }
       if (ImGui::Selectable("[..]"))
@@ -154,6 +159,9 @@ void FileBrowser::Draw()
          ImGui::SetNextItemWidth(-1);
          save = ImGui::InputTextWithHint("##name", "Name of the file", &name_, ImGuiInputTextFlags_EnterReturnsTrue);
          ImGui::BeginDisabled(name_.empty());
+         if (focus_save_)
+            ImGui::SetKeyboardFocusHere();
+         focus_save_ = false;
          save |= ImGui::Button("Save");
          ImGui::EndDisabled();
          ImGui::SameLine();
@@ -164,10 +172,18 @@ void FileBrowser::Draw()
       if (ImGui::Checkbox("All files", &all_files_))
          ReadFolder(folder_);
 
+      static const Gamepad::Hint HINTS[] = { { Gamepad::A, "Select" }, { Gamepad::B, "Cancel" } };
+      if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_NavEnableGamepad)
+      {
+         ImGui::SameLine(0, unit * 2);
+         Gamepad::Hints(HINTS, IM_ARRAYSIZE(HINTS));
+      }
+
       // Not while typing : Escape then only leaves the text
-      if (ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && !ImGui::IsAnyItemActive() &&
+      if (ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && !busy_ &&
          (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))
          open_ = false;
+      busy_ = ImGui::IsAnyItemActive();
 
       if (!enter.empty())
          ReadFolder(enter);

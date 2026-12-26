@@ -135,9 +135,40 @@ amigaemu-steam "/games/Turrican.adf" "Turrican"
 "Add to Steam" in the menu of the AmigaEmu icon does the same as the first one. To remove a game : from its page in
 Steam. No Steam file is modified by hand, Steam is asked to add it as on SteamOS.
 
-Games started this way use `--fullscreen` : only the screen of the Amiga, without menus, and the game controller is the
-joystick of port 2 (along with its keys). Back / View on the controller, or the Pause key, opens a menu : other disks of
-the same folder, snapshot, reset, configuration, quit. Alt+Enter goes back to the window.
+Games started this way use `--fullscreen` : only the screen of the Amiga, without menus, whatever
+the way they were added to Steam (`--window` prevents it). The picture is 4:3, as on a monitor : black on the sides of a
+wide screen. Alt+Enter goes back to the window.
+
+## SteamOS, handheld consoles
+
+SteamOS cannot install the Debian package : use the `.tar.gz`. In desktop mode, extract it in your folder, put the
+Kickstart next to `AmigaEmu` as `Kickstart 1.2.rom` (or choose it later with the controller), then in Steam
+"Add a Non-Steam Game" and browse to `AmigaEmu`. It starts in fullscreen.
+
+## Game controller
+
+Everything can be done with an Xbox controller, or any other one : the names are the ones of the buttons at the same place.
+It works without configuration, in fullscreen and in the window. When several are connected, the last one used counts.
+
+| Button | On the Amiga |
+|---|---|
+| D-pad, left stick | Joystick in port 2 |
+| A, B | Fire, fire 2 |
+| X | Space |
+| Y | Joystick up (jump) |
+| Right stick | Mouse in port 1 |
+| RT, LT | Left and right mouse buttons |
+| LB, RB | Esc, Return |
+| ☰ (Menu) | Menu. The Amiga is stopped meanwhile |
+| ⧉ (View) | Amiga keyboard on the screen |
+
+* **Menu** (also with the Pause key in fullscreen) : disks, snapshot, speed, configuration, reset, quit. A selects, B goes
+  back, LB and RB change the tab of the configuration.
+* **Amiga keyboard** : A presses the key as long as it is held, B closes the keyboard. Shift, Ctrl, Alt and Amiga stay down
+  until the next key. Shortcuts : X = Backspace, Y = Space, ☰ = Return, LT = Shift, LB and RB = cursor left and right.
+  Right stick click moves it to the top or the bottom. It also works with a touch screen or the mouse.
+* Each button can be given another key, joystick direction or mouse button in
+  "Configuration > Game controller", with the speed of the mouse.
 
 ## Configuration
 
@@ -152,7 +183,7 @@ When the emulator is installed, all the files of `config/` are in `%APPDATA%\Ami
 * **Disk drives** : df1, an external drive (not connected by default : it takes some memory, and a few old games do not
   like it). Changing it switches the Amiga off and on.
 * **Controller ports** : port 1 and port 2 take the mouse, nothing, or a joystick driven by the keyboard
-  (key sets A and B) or by the first game controller (d-pad or left stick, A = fire, B = fire 2).
+  (key sets A and B) or by the game controller (see above).
   Default : mouse in port 1, joystick with keys A (cursor keys, Right Ctrl = fire, Right Alt = fire 2) in port 2.
   Key set B : numeric keypad 8 / 2 / 4 / 6, 0 = fire, `.` = fire 2. Every key can be changed ; while a port
   uses a set, its keys no longer reach the Amiga keyboard.
@@ -180,7 +211,8 @@ Command line options :
 | `--df0 <file>` | ADF to insert in df0 |
 | `--df1 <file>` | ADF to insert in df1, connected for this run |
 | `--run` | Start emulation at once, without the debugger |
-| `--fullscreen` | Only the screen of the Amiga, for Steam or a game controller (see above). Implies `--run` |
+| `--fullscreen` | Only the screen of the Amiga, for Steam or a game controller (see above). Implies `--run`. Default when started by Steam or in gamescope |
+| `--window` | In a window, even when started by Steam |
 | `--hide` | No window at all (no display server needed). Implies `--run` |
 | `--frames <n>` | Quit after `n` emulated frames |
 | `--screenshot <file.png>` | Save frame `n` (needs `--frames`), 738 x 570 : what a monitor shows |

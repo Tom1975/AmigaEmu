@@ -2,14 +2,14 @@
 
 #include "ControllerPort.h"
 
-HardwareInterface::HardwareInterface() : x_(0), y_(0)
+HardwareInterface::HardwareInterface() : x_(0), y_(0), moved_x_(0), moved_y_(0)
 {
    port_device_[0] = PortDevice::MOUSE;
    port_device_[1] = PortDevice::JOYSTICK;
    for (int i = 0; i < 2; i++)
       joystick_[i] = 0;
    for (int i = 0; i < 3; i++)
-      mouse_button_[i] = false;
+      mouse_button_[i] = 0;
 }
 
 HardwareInterface::~HardwareInterface()
@@ -47,7 +47,7 @@ bool HardwareInterface::GetPotButton(unsigned int port, bool pin_9)
    switch (port_device_[port & 1])
    {
    case PortDevice::MOUSE:
-      return pin_9 ? mouse_button_[1] : mouse_button_[2];
+      return (pin_9 ? mouse_button_[1] : mouse_button_[2]) != 0;
    case PortDevice::JOYSTICK:
       return pin_9 && (joystick_[port & 1] & ControllerPort::FIRE2) != 0;
    default:
@@ -61,10 +61,20 @@ void HardwareInterface::SetMouvePos(int x, int y)
    y_ = y;
 }
 
-void HardwareInterface::MouseClick(int button, bool down)
+void HardwareInterface::MoveMouse(int x, int y)
 {
-   if (button >= 0 && button < 3)
-      mouse_button_[button] = down;
+   moved_x_ += x;
+   moved_y_ += y;
+}
+
+void HardwareInterface::MouseClick(int button, bool down, MouseSource source)
+{
+   if (button < 0 || button >= 3)
+      return;
+   if (down)
+      mouse_button_[button] |= source;
+   else
+      mouse_button_[button] &= static_cast<unsigned char>(~source);
 }
 
 unsigned short HardwareInterface::JoyDat(unsigned int port)
@@ -72,7 +82,7 @@ unsigned short HardwareInterface::JoyDat(unsigned int port)
    switch (port_device_[port])
    {
    case PortDevice::MOUSE:
-      return static_cast<unsigned short>(((y_ & 0xFF) << 8) | (x_ & 0xFF));
+      return ControllerPort::MouseDat(x_ + moved_x_, y_ + moved_y_);
    case PortDevice::JOYSTICK:
       return ControllerPort::JoyDat(joystick_[port]);
    default:

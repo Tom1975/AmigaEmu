@@ -2,20 +2,20 @@
 
 #include "Application.h"
 
+#include <algorithm>
+#include <iterator>
 #include <SDL3/SDL.h>
 
 #include "imgui.h"
 #include "imgui_stdlib.h"
 #include "ControllerPort.h"
+#include "KeyboardLayout.h"
 
 namespace
 {
    const unsigned char JOYSTICK_BITS[JoystickKeys::ACTION_COUNT] = {
       ControllerPort::UP, ControllerPort::DOWN, ControllerPort::LEFT, ControllerPort::RIGHT,
       ControllerPort::FIRE, ControllerPort::FIRE2 };
-
-   // Stick pushed further than this : a direction
-   const Sint16 AXIS_THRESHOLD = 16000;
 
    const char* SlowRamLabel(unsigned int kb)
    {
@@ -47,6 +47,8 @@ void Application::ApplyConfig(const Configuration& config)
    running_.port[1] = config_.port[1];
    running_.keys[0] = config_.keys[0];
    running_.keys[1] = config_.keys[1];
+   std::copy(std::begin(config_.pad), std::end(config_.pad), running_.pad);
+   running_.stick_mouse_speed = config_.stick_mouse_speed;
    ApplyPorts();
    running_.drive_volume = config_.drive_volume;
    emu_handler_->GetMotherboard()->GetSoundMixer()->SetDriveVolume(running_.drive_volume);
@@ -99,18 +101,6 @@ bool Application::IsJoystickKey(int scancode) const
    return false;
 }
 
-void Application::OpenGamepad()
-{
-   int count = 0;
-   SDL_JoystickID* ids = SDL_GetGamepads(&count);
-   if (ids != nullptr)
-   {
-      if (count > 0)
-         gamepad_ = SDL_OpenGamepad(ids[0]);
-      SDL_free(ids);
-   }
-}
-
 // Every frame of the user interface : state of the joysticks from the keyboard and the game controller
 void Application::UpdateJoysticks()
 {
@@ -129,20 +119,9 @@ void Application::UpdateJoysticks()
             if (keys[running_.keys[set].scancode[action]])
                state |= JOYSTICK_BITS[action];
       }
-      // Fullscreen : the controller works without configuration, along with the keys of port 2
-      const bool gamepad = running_.port[port] == PortInput::GAMEPAD ||
-         (fullscreen_ && port == 1 && set >= 0 && running_.port[0] != PortInput::GAMEPAD);
-      if (gamepad && gamepad_ != nullptr && !IsGamepadForMenu())
-      {
-         const Sint16 x = SDL_GetGamepadAxis(gamepad_, SDL_GAMEPAD_AXIS_LEFTX);
-         const Sint16 y = SDL_GetGamepadAxis(gamepad_, SDL_GAMEPAD_AXIS_LEFTY);
-         if (SDL_GetGamepadButton(gamepad_, SDL_GAMEPAD_BUTTON_DPAD_UP) || y < -AXIS_THRESHOLD) state |= ControllerPort::UP;
-         if (SDL_GetGamepadButton(gamepad_, SDL_GAMEPAD_BUTTON_DPAD_DOWN) || y > AXIS_THRESHOLD) state |= ControllerPort::DOWN;
-         if (SDL_GetGamepadButton(gamepad_, SDL_GAMEPAD_BUTTON_DPAD_LEFT) || x < -AXIS_THRESHOLD) state |= ControllerPort::LEFT;
-         if (SDL_GetGamepadButton(gamepad_, SDL_GAMEPAD_BUTTON_DPAD_RIGHT) || x > AXIS_THRESHOLD) state |= ControllerPort::RIGHT;
-         if (SDL_GetGamepadButton(gamepad_, SDL_GAMEPAD_BUTTON_SOUTH)) state |= ControllerPort::FIRE;
-         if (SDL_GetGamepadButton(gamepad_, SDL_GAMEPAD_BUTTON_EAST)) state |= ControllerPort::FIRE2;
-      }
+      // The controller works without configuration, along with the keys of port 2
+      if (running_.port[port] == PortInput::GAMEPAD || (port == 1 && set >= 0 && running_.port[0] != PortInput::GAMEPAD))
+         state |= pad_joystick_;
       // Up and down (or left and right) together : impossible with a real stick
       if ((state & (ControllerPort::UP | ControllerPort::DOWN)) == (ControllerPort::UP | ControllerPort::DOWN))
          state &= ~(ControllerPort::UP | ControllerPort::DOWN);
@@ -161,12 +140,29 @@ void Application::DrawConfigWindow()
    if (!show_config_)
       return;
 
-   ImGui::SetNextWindowSize(ImVec2(600, 460), ImGuiCond_FirstUseEver);
-   ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
-   if (!ImGui::Begin("Configuration", &show_config_, ImGuiWindowFlags_NoCollapse))
+   // Fullscreen : large text, the whole screen is needed. Its size is not the one kept for the window
+   const ImGuiViewport* viewport = ImGui::GetMainViewport();
+   const ImGuiCond when = fullscreen_ ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
+   ImGui::SetNextWindowSize(fullscreen_ ? ImVec2(viewport->WorkSize.x * 0.9f, viewport->WorkSize.y * 0.92f) : ImVec2(600, 500), when);
+   ImGui::SetNextWindowPos(viewport->GetCenter(), when, ImVec2(0.5f, 0.5f));
+   if (!ImGui::Begin(fullscreen_ ? "Configuration###fullscreen_config" : "Configuration", &show_config_,
+      ImGuiWindowFlags_NoCollapse | (fullscreen_ ? ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove : 0)))
    {
       ImGui::End();
       return;
+   }
+
+   if (ImGui::IsWindowAppearing())
+      ImGui::SetWindowFocus();
+   const bool focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && !file_browser_.IsOpen();
+   // LB, RB : previous and next tab
+   int tab = -1;
+   if (focused && !ui_busy_ && IsGamepadForMenu())
+   {
+      if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false))
+         tab = (config_tab_ + CONFIG_TABS - 1) % CONFIG_TABS;
+      if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false))
+         tab = (config_tab_ + 1) % CONFIG_TABS;
    }
 
    // Description of the ROM chosen, read again when the path changes
@@ -176,25 +172,24 @@ void Application::DrawConfigWindow()
       rom_info_ = RomInfo::FromFile(rom_info_path_);
    }
 
-   const float buttons_height = ImGui::GetFrameHeightWithSpacing() * 2 + ImGui::GetStyle().ItemSpacing.y;
-   if (ImGui::BeginChild("tabs", ImVec2(0, -buttons_height)))
+   const float buttons_height = ImGui::GetFrameHeightWithSpacing() * (IsGamepadForMenu() ? 3 : 2) + ImGui::GetStyle().ItemSpacing.y;
+   if (ImGui::BeginChild("tabs", ImVec2(0, -buttons_height), ImGuiChildFlags_NavFlattened))
    {
       if (ImGui::BeginTabBar("config_tabs"))
       {
-         if (ImGui::BeginTabItem("Machine"))
+         static const struct { const char* name; void (Application::*draw)(); } TABS[CONFIG_TABS] = {
+            { "Machine", &Application::DrawMachineTab },
+            { "Controller ports", &Application::DrawPortsTab },
+            { "Game controller", &Application::DrawGamepadTab },
+            { "Sound", &Application::DrawSoundTab } };
+         for (int i = 0; i < CONFIG_TABS; i++)
          {
-            DrawMachineTab();
-            ImGui::EndTabItem();
-         }
-         if (ImGui::BeginTabItem("Controller ports"))
-         {
-            DrawPortsTab();
-            ImGui::EndTabItem();
-         }
-         if (ImGui::BeginTabItem("Sound"))
-         {
-            DrawSoundTab();
-            ImGui::EndTabItem();
+            if (ImGui::BeginTabItem(TABS[i].name, nullptr, i == tab ? ImGuiTabItemFlags_SetSelected : 0))
+            {
+               config_tab_ = i;
+               (this->*TABS[i].draw)();
+               ImGui::EndTabItem();
+            }
          }
          ImGui::EndTabBar();
       }
@@ -221,6 +216,13 @@ void Application::DrawConfigWindow()
    ImGui::SameLine();
    if (ImGui::Button("Cancel", ImVec2(100, 0)))
       show_config_ = false;
+   if (IsGamepadForMenu())
+   {
+      static const Gamepad::Hint HINTS[] = { { Gamepad::A, "Select" }, { Gamepad::B, "Cancel" }, { Gamepad::LB, "" }, { Gamepad::RB, "Tabs" } };
+      Gamepad::Hints(HINTS, IM_ARRAYSIZE(HINTS));
+      if (focused && !ui_busy_ && capture_set_ < 0 && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false))
+         show_config_ = false;
+   }
 
    ImGui::End();
    if (!show_config_)
@@ -330,6 +332,64 @@ void Application::DrawSoundTab()
    ImGui::Unindent(label_width);
 }
 
+// What the buttons of the game controller do on the Amiga
+void Application::DrawGamepadTab()
+{
+   ImGui::TextDisabled("%s", gamepad_ != nullptr ? SDL_GetGamepadName(gamepad_) : "No game controller connected");
+   static const Gamepad::Hint HINTS[] = { { Gamepad::DPAD, "Joystick" }, { Gamepad::RIGHT_STICK, "Mouse" },
+      { Gamepad::MENU, "Menu" }, { Gamepad::VIEW, "Amiga keyboard" } };
+   Gamepad::Hints(HINTS, IM_ARRAYSIZE(HINTS));
+   ImGui::Spacing();
+
+   if (ImGui::BeginTable("pad", 2, ImGuiTableFlags_SizingStretchSame))
+   {
+      for (int button = 0; button < Gamepad::BIND_COUNT; button++)
+      {
+         ImGui::TableNextColumn();
+         ImGui::PushID(button);
+         const float left = ImGui::GetCursorPosX();
+         Gamepad::Icon(button);
+         ImGui::SameLine();
+         ImGui::SetCursorPosX(left + ImGui::GetFontSize() * 2.6f);
+         ImGui::SetNextItemWidth(-ImGui::GetFontSize());
+         if (ImGui::BeginCombo("##action", Gamepad::ActionName(config_edit_.pad[button]), ImGuiComboFlags_HeightLarge))
+         {
+            auto choice = [&](int action)
+            {
+               const bool selected = config_edit_.pad[button] == action;
+               if (ImGui::Selectable(Gamepad::ActionName(action), selected))
+                  config_edit_.pad[button] = action;
+               if (selected)
+                  ImGui::SetItemDefaultFocus();
+            };
+            choice(Gamepad::NOTHING);
+            ImGui::SeparatorText("Joystick");
+            for (int i = 0; i < Gamepad::JOYSTICK_ACTIONS; i++)
+               choice(Gamepad::JOYSTICK + i);
+            ImGui::SeparatorText("Mouse");
+            for (int i = 0; i < Gamepad::MOUSE_ACTIONS; i++)
+               choice(Gamepad::MOUSE + i);
+            ImGui::SeparatorText("Amiga keyboard");
+            for (int i = 0; i < KeyboardLayout::GetKeyCount(); i++)
+               choice(KeyboardLayout::GetKey(i).code);
+            ImGui::EndCombo();
+         }
+         ImGui::PopID();
+      }
+      ImGui::EndTable();
+   }
+
+   ImGui::Spacing();
+   ImGui::AlignTextToFramePadding();
+   ImGui::Text("Mouse speed");
+   ImGui::SameLine();
+   ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16);
+   ImGui::SliderInt("##mouse_speed", &config_edit_.stick_mouse_speed, 10, 300, "%d %%", ImGuiSliderFlags_AlwaysClamp);
+   ImGui::SameLine();
+   if (ImGui::Button("Defaults"))
+      config_edit_.SetDefaultPad();
+}
+
 void Application::DrawPortsTab()
 {
    const float label_width = ImGui::CalcTextSize("Port 2 (joystick)").x + ImGui::GetStyle().ItemSpacing.x * 2;
@@ -355,8 +415,7 @@ void Application::DrawPortsTab()
    }
 
    ImGui::Spacing();
-   ImGui::TextDisabled("Game controller : %s", gamepad_ != nullptr ? SDL_GetGamepadName(gamepad_) : "none connected");
-   ImGui::TextDisabled("D-pad or left stick, A (bottom button) : fire, B (right button) : fire 2");
+   ImGui::TextDisabled("A game controller also works along with the keys of port 2 (see its tab)");
 
    // Key sets
    ImGui::Spacing();

@@ -2,6 +2,8 @@
 
 #include <string>
 
+#include "Gamepad.h"
+
 class Settings;
 
 // What drives a controller port
@@ -45,6 +47,10 @@ struct Configuration
    PortInput port[2] = { PortInput::MOUSE, PortInput::KEYS_A };
    JoystickKeys keys[2];                // Key sets A and B
 
+   // Game controller : what each button does (see Gamepad::Action), speed of the mouse driven by the right stick in %
+   int pad[Gamepad::BIND_COUNT];
+   int stick_mouse_speed = 100;
+
    // Noises of the disk drive, in %. 0 : off
    int drive_volume = 50;
 
@@ -56,6 +62,7 @@ struct Configuration
    // Same machine : no need to power it off and on
    bool SameMachine(const Configuration& other) const;
    static JoystickKeys DefaultKeys(int set);
+   void SetDefaultPad();
 
    static const AmigaModel MODELS[];
    static const int MODEL_COUNT;

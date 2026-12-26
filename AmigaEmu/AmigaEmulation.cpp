@@ -146,6 +146,12 @@ void AmigaEmulation::MainLoop()
          action();
       }
 
+      if (paused_)
+      {
+         Synchronize(0);
+         continue;
+      }
+
       // 
       const uint64_t cck_before = motherboard_->GetCckCount();
       if ((this->*current_function_)() == 0)

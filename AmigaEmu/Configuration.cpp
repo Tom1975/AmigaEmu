@@ -70,6 +70,14 @@ Configuration::Configuration()
 {
    keys[0] = DefaultKeys(0);
    keys[1] = DefaultKeys(1);
+   SetDefaultPad();
+}
+
+void Configuration::SetDefaultPad()
+{
+   for (int button = 0; button < Gamepad::BIND_COUNT; button++)
+      pad[button] = Gamepad::DefaultAction(button);
+   stick_mouse_speed = 100;
 }
 
 void Configuration::Load(const Settings& settings)
@@ -105,6 +113,13 @@ void Configuration::Load(const Settings& settings)
    if (drive_volume < 0 || drive_volume > 100)
       drive_volume = defaults.drive_volume;
 
+   for (int button = 0; button < Gamepad::BIND_COUNT; button++)
+      if (!Gamepad::ActionFromId(settings.GetString(std::string("gamepad/") + Gamepad::ButtonId(button)), pad[button]))
+         pad[button] = defaults.pad[button];
+   stick_mouse_speed = settings.GetInt("gamepad/mouse_speed", defaults.stick_mouse_speed);
+   if (stick_mouse_speed < 10 || stick_mouse_speed > 300)
+      stick_mouse_speed = defaults.stick_mouse_speed;
+
    // Keys saved by name : independent from the SDL version
    for (int set = 0; set < 2; set++)
    {
@@ -126,6 +141,9 @@ void Configuration::Save(Settings& settings) const
    settings.SetInt("sound/drive_volume", drive_volume);
    for (int p = 0; p < 2; p++)
       settings.SetString("input/port" + std::to_string(p + 1), PORT_INPUT_IDS[static_cast<int>(port[p])]);
+   for (int button = 0; button < Gamepad::BIND_COUNT; button++)
+      settings.SetString(std::string("gamepad/") + Gamepad::ButtonId(button), Gamepad::ActionId(pad[button]));
+   settings.SetInt("gamepad/mouse_speed", stick_mouse_speed);
    for (int set = 0; set < 2; set++)
       for (int a = 0; a < JoystickKeys::ACTION_COUNT; a++)
          settings.SetString(std::string(SET_IDS[set]) + "/" + ACTION_IDS[a],
