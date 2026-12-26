@@ -1,5 +1,5 @@
 #pragma once
-
+class StateArchive;
 #include <deque>
 #include <mutex>
 
@@ -34,6 +34,9 @@ public:
 
    Keyboard();
    virtual ~Keyboard();
+
+   // Snapshot : gives every member
+   void SyncState(StateArchive& archive);
 
    void SetCIA(CIA8520* cia) { cia_ = cia; }
 

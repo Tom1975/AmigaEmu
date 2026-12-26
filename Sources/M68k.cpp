@@ -1,4 +1,5 @@
 #include "M68k.h"
+#include "StateArchive.h"
 #include <cstring>
 #include <cstdint>
 #include <cstdio>
@@ -128,6 +129,11 @@ M68k::Func M68k::Unlk_[] = { &M68k::DecodeUnlk, &M68k::SourceRead, &M68k::Opcode
 // ILLEGAL
 M68k::Func M68k::IllegalInstruction_[] = { &M68k::DecodeNotSupported, &M68k::NotSupported, &M68k::NotSupported2, &M68k::NotSupported3, &M68k::SourceRead, &M68k::NotSupported4, &M68k::CpuFetch, nullptr, };
 
+// Address error : like the others, with 4 more words on the stack
+M68k::Func M68k::AddressError_[] = { &M68k::DecodeNotSupported, &M68k::NotSupported, &M68k::NotSupported2, &M68k::StackFaultOpcode, &M68k::StackFaultAddress, &M68k::StackFaultStatus,
+                                     &M68k::NotSupported3, &M68k::SourceRead, &M68k::NotSupported4, &M68k::CpuFetch, nullptr, };
+M68k::Func M68k::Halted_[] = { &M68k::Halt, nullptr, };
+
 // WIP
 M68k::Func M68k::Sbcd_[] = { &M68k::DecodeAbcd, &M68k::SourceFetch, &M68k::SourceRead, &M68k::DestinationFetch, &M68k::DestinationRead, &M68k::OpcodeSbcd, &M68k::CpuFetch, &M68k::OperandFinished, nullptr };
 
@@ -220,6 +226,7 @@ void M68k::Execute()
             // Fetch next opcode
             // save last opcodes
             last_opcodes[(op_index++) & LAST_OPCODE_SIZE] = pc_-4;
+            instruction_address_ = pc_ - 4;
 
             current_working_list_ = M68k::working_array_[ird_];
             current_function_ = *current_working_list_;
@@ -785,6 +792,12 @@ void M68k::BusManagement ()
          // Otherwise : Bus ready for request
          current_bus_operation_ = &M68k::BusIdle;
          current_state_ = 0;
+      }
+      else if (next_size_ != 0 && (next_address_ & 1))
+      {
+         // Word access at an odd address : the bus cycle does not take place
+         AddressError();
+         return;
       }
       else
       {
@@ -1763,7 +1776,7 @@ unsigned int M68k::OpcodeMulu()
    unsigned short s1 = destination_alu_->GetU16();
    unsigned short s2 = d_[(ird_ >> 9) & 0x7];
 
-   unsigned int result = s1 * s2;
+   unsigned int result = static_cast<unsigned int>(s1) * s2;
    d_[(ird_ >> 9) & 0x7] = result;
 
    sr_ &= 0xFFF0;
@@ -3580,6 +3593,61 @@ bool M68k::CheckInvalidAddressingMode()
    return true;
 }
 
+// Address error (vector 3). Stacked, from the top : status, address of the access, opcode, SR, PC.
+// Some games jump to an odd address on purpose, to go on in their own handler (Shadow of the Beast).
+void M68k::AddressError()
+{
+   const bool fetch = next_waiting_instruction_ == &M68k::FetchEnd;
+   const bool read = next_bus_operation_ == &M68k::ReadCycle;
+   const bool in_exception = current_working_list_ == AddressError_ || current_working_list_ == IllegalInstruction_;
+   // A second fault while the first one is being stacked : the CPU stops
+   const bool double_fault = current_working_list_ == AddressError_ || (ssp_ & 1);
+
+   fault_address_ = next_address_;
+   // The high bits are the ones of the opcode
+   fault_status_ = (ird_ & 0xFFE0) | (read ? 0x10 : 0) | (in_exception ? 0x08 : 0) | ((sr_ & 0x2000) ? 4 : 0) | (fetch ? 2 : 1);
+
+   next_bus_operation_ = nullptr;
+   next_waiting_instruction_ = nullptr;
+   irc_ready_ = false;
+   write_end_ = false;
+   source_alu_ = nullptr;
+   destination_alu_ = nullptr;
+
+   if (double_fault)
+   {
+      index_list_ = 0;
+      current_working_list_ = Halted_;
+      current_function_ = *current_working_list_;
+      return;
+   }
+   // The stacked PC is only near the instruction. After a jump, pc_ is already the target
+   pc_ = fetch ? instruction_address_ + 2 : pc_ - 2;
+   vector_ = 3;
+   idle_clocks_ += 6;   // 50 clocks
+   sr_trapped_ = sr_;
+   sr_ |= 0x2000;    // Set S
+   sr_ &= 0x7FFF;    // Remove T
+
+   index_list_ = 1;
+   current_working_list_ = AddressError_;
+   current_function_ = current_working_list_[index_list_];
+}
+
+// Push a value on the supervisor stack (size : 1 word, 2 long)
+unsigned int M68k::StackFault(unsigned int value, unsigned int size)
+{
+   ssp_ -= 2 * size;
+   source_alu_ = source_factory_.InitAlu(7, 4, size); // Immediate
+   if (size == 2) source_alu_->AddWord(value >> 16);
+   source_alu_->AddWord(value & 0xFFFF);
+   destination_alu_ = destination_factory_.InitAlu(7, 1, 2); // Absolute
+   destination_alu_->AddWord(ssp_ >> 16);
+   destination_alu_->AddWord(ssp_ & 0xFFFF);
+   destination_alu_->WriteInput(source_alu_);
+   return WriteSourceToDestinationSimple();
+}
+
 unsigned int M68k::NotSupported()
 {
    // SSP -4; PC -> (SSP)
@@ -3670,4 +3738,46 @@ unsigned int M68k::OpcodeNop()
    return 0;
 }
 
+/////////////////////////////////////////////////////////////////////////////
+// Snapshot
+bool M68k::IsSnapshotPoint() const
+{
+   const bool waiting = current_waiting_instruction_ == nullptr || current_waiting_instruction_ == &M68k::FetchEnd || current_waiting_instruction_ == &M68k::WriteEnd;
+   const bool next = next_waiting_instruction_ == nullptr || next_waiting_instruction_ == &M68k::FetchEnd || next_waiting_instruction_ == &M68k::WriteEnd;
+   return new_opcode_ != 0 && index_list_ == 0 && current_working_list_ == working_array_[ird_] && waiting && next;
+}
 
+void M68k::SyncState(StateArchive& archive)
+{
+   static const BusOperation OPERATIONS[] = { nullptr, &M68k::BusIdle, &M68k::ReadCycle, &M68k::WriteCycle };
+   static const WaitingInstruction WAITING[] = { nullptr, &M68k::FetchEnd, &M68k::WriteEnd };
+   auto sync_pointer = [&archive](auto& pointer, const auto& list)
+   {
+      const unsigned int count = sizeof(list) / sizeof(list[0]);
+      unsigned int index = 0;
+      while (archive.IsSaving() && index < count && list[index] != pointer)
+         index++;
+      archive.Sync(index);
+      if (index < count)
+         pointer = list[index];
+      else
+         archive.Fail();
+   };
+
+   archive.Tag(0x43505530);      // CPU0
+   archive.Sync(d_, a_, usp_, ssp_, pc_, sr_, irc_, ird_, ir_, int_);
+   archive.Sync(current_state_, current_data_, new_opcode_, idle_clocks_, irc_ready_, write_end_, bus_granted_, current_address_,
+      next_address_, next_data_, next_size_);
+   sync_pointer(current_bus_operation_, OPERATIONS);
+   sync_pointer(next_bus_operation_, OPERATIONS);
+   sync_pointer(current_waiting_instruction_, WAITING);
+   sync_pointer(next_waiting_instruction_, WAITING);
+   if (!archive.IsSaving())
+   {
+      starting_ = false;
+      instruction_address_ = pc_ - 4;
+      current_working_list_ = working_array_[ird_];
+      current_function_ = *current_working_list_;
+      index_list_ = 0;
+   }
+}

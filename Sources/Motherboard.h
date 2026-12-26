@@ -1,5 +1,5 @@
 #pragma once
-
+class StateArchive;
 #include "M68k.h"
 #include "Bus.h"
 #include "DMAControl.h"
@@ -20,6 +20,12 @@ class Motherboard
 public :
    Motherboard();
    virtual ~Motherboard();
+
+   // Snapshot : gives every member
+   void SyncState(StateArchive& archive);
+   // Runs until the state can be saved, in the middle of a tick. FinishTick is needed before the next Tick
+   bool RunToSnapshotPoint();
+   void FinishTick();
 
    // Init and settings
    bool Init(DisplayFrame* frame, HardwareIO* hardware, ILogger* logger, ISound* sound_player, const char* rom_path = "Kickstart 1.2.rom");

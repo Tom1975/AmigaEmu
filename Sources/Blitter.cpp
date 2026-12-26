@@ -1,4 +1,5 @@
 #include "Blitter.h"
+#include "StateArchive.h"
 
 #include "Motherboard.h"
 
@@ -368,4 +369,13 @@ void Blitter::SetBltMaskA(bool low, unsigned short data)
       afwm_ = data;
    else
       alwm_ = data;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Snapshot
+void Blitter::SyncState(StateArchive& archive)
+{
+   archive.Tag(0x424C5430);      // BLT0
+   archive.Sync(state_, start_pending_, cycles_, nb_cycles_, cycle_index_, bltcon0_, bltcon1_, afwm_, alwm_, dat_, modulo_, address_,
+      width_, height_, width_count_, height_count_, a_old_, b_old_, fill_carry_, sign_, sign_del_, first_pixel_, first_write_);
 }

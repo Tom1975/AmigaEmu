@@ -1,5 +1,5 @@
 #pragma once
-
+class StateArchive;
 #include "DMAControl.h"
 #include "DiskController.h"
 #include "SoundMixer.h"
@@ -11,6 +11,9 @@ class Paula
 {
 public:
    Paula(SoundMixer* sound_mixer);
+
+   // Snapshot : gives every member
+   void SyncState(StateArchive& archive);
    virtual ~Paula();
 
    void Tick();
@@ -82,7 +85,7 @@ protected:
 
    ////////////////////////////////
    // serial port
-   unsigned int serper_;
+   unsigned int serper_ = 0;
    
    ////////////////////////////////
    // Audio
@@ -96,20 +99,20 @@ protected:
    unsigned int dsk_counter_clock_;
    unsigned int spin_counter_clock_ = 0;
 
-   unsigned short dsklen_;
+   unsigned short dsklen_ = 0;
    unsigned short adkcon_;
 
-   unsigned short sync_;
-   unsigned short dsk_dat_;
+   unsigned short sync_ = 0;
+   unsigned short dsk_dat_ = 0;
    unsigned int dsk_dat_long_;
 
    unsigned short dsk_dat_fetch_data_[4];
    int fetch_index_;
    int fetch_read_index_;
    unsigned short dsk_byte_;
-   unsigned char disk_bit_count_;
+   unsigned char disk_bit_count_ = 0;
 
    unsigned char shift_data_sync_;
    bool sync_ok_;
-   unsigned int dsk_dma_pt_;
+   unsigned int dsk_dma_pt_ = 0;
 };

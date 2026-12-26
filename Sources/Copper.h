@@ -1,5 +1,5 @@
 #pragma once
-
+class StateArchive;
 class Motherboard;
 #include "DMAControl.h"
 
@@ -20,6 +20,9 @@ public:
 
    Copper();
    virtual ~Copper();
+
+   // Snapshot : gives every member
+   void SyncState(StateArchive& archive);
 
    //////////////////////////////////////////////
    // Init
@@ -86,28 +89,28 @@ protected:
 
    unsigned int counter_;
 
-   unsigned short con_;
+   unsigned short con_ = 0;
    unsigned int address_1_;
-   unsigned int address_2_;
+   unsigned int address_2_ = 0;
 
-   unsigned short jmp1_;
-   unsigned short jmp2_;
+   unsigned short jmp1_ = 0;
+   unsigned short jmp2_ = 0;
 
-   unsigned short instruction_;
+   unsigned short instruction_ = 0;
    DMAControl * dmacon_;
 
-   unsigned short instr_1;
-   unsigned short instr_2;
+   unsigned short instr_1 = 0;
+   unsigned short instr_2 = 0;
 
    // Move
-   unsigned int destination_address_;
-   unsigned short ram_data_;
+   unsigned int destination_address_ = 0;
+   unsigned short ram_data_ = 0;
 
    // Wait & skip
-   unsigned short vp_;
-   unsigned short hp_;
-   unsigned short ve_;
-   unsigned short he_;
-   unsigned char bfd_;
+   unsigned short vp_ = 0;
+   unsigned short hp_ = 0;
+   unsigned short ve_ = 0;
+   unsigned short he_ = 0;
+   unsigned char bfd_ = 0;
 
 };

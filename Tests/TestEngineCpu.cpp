@@ -14,7 +14,7 @@ TestEngineCpu::~TestEngineCpu()
 
 unsigned int TestEngineCpu::RunOpcode(const unsigned char* buffer_to_run, unsigned int size_of_buffer, unsigned int tick)
 {
-   unsigned char boot[] = { 0x11, 0x11, 0x4E, 0xF9, 0x00, 0x00, 0x00, 0xD2 };
+   unsigned char boot[] = { 0x11, 0x11, 0x4E, 0xF8, 0x00, 0x00, 0x00, 0xD2 };
    M68k * m68k = Get68k();
    Bus* bus = GetBus();
    unsigned char* ram = bus->GetRam();
@@ -34,7 +34,7 @@ unsigned int TestEngineCpu::RunOpcode(const unsigned char* buffer_to_run, unsign
       do
       {
          motherboard_->TickDebug();
-      } while (m68k->IsNewOpcode() == false);
+      } while (m68k->IsNewOpcode() == false && !m68k->IsHalted());
       m68k->NewOpcodeStopped();
    }
    return count;
@@ -50,7 +50,7 @@ unsigned int TestEngineCpu::RunMoreOpcode(unsigned int tick)
       {
          motherboard_->Tick();
          count++;
-      } while (m68k->IsNewOpcode() == false);
+      } while (m68k->IsNewOpcode() == false && !m68k->IsHalted());
       m68k->NewOpcodeStopped();
    }
    return count;

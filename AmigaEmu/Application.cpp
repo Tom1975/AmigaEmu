@@ -15,11 +15,10 @@ namespace
 {
    const char* CONFIG_FILE = "config/config.ini";
    const char* IMGUI_FILE = "config/imgui.ini";
+   const char* QUICK_SNAPSHOT_FILE = "config/quick.uss";
 
    // Part of the frame buffer shown on screen. A row starts at the HSync (hpos 18) : a PAL line (227 CCK,
    // 4 columns each) ends 209 CCK later, the next columns would show the start of the next line
-   const int SCREEN_WIDTH = 836;
-   const int SCREEN_HEIGHT = 612;
 
    const int SPEED_PRESETS[] = { 25, 50, 75, 100, 150, 200, 400, static_cast<int>(SpeedControl::UNLIMITED) };
 }
@@ -69,6 +68,7 @@ int Application::Run(const LaunchOptions& options)
       if (options_.hide)
       {
          SDL_Delay(5);
+         RunPostedActions();
       }
       else
       {
@@ -82,17 +82,39 @@ int Application::Run(const LaunchOptions& options)
 
       if (display_.IsFrameLimitReached())
       {
+         // The snapshot is written by the emulation thread, then quits
+         if (!options_.save_snapshot.empty())
+         {
+            if (!snapshot_requested_)
+            {
+               snapshot_requested_ = true;
+               emu_handler_->SaveSnapshot(options_.save_snapshot, [this](const std::string& error)
+               {
+                  PostAction([this, error]()
+                  {
+                     if (!error.empty())
+                     {
+                        fprintf(stderr, "Cannot save the snapshot : %s\n", error.c_str());
+                        exit_code_ = 1;
+                     }
+                     options_.save_snapshot.clear();
+                  });
+               });
+            }
+            continue;
+         }
          if (!options_.screenshot_path.empty() && !display_.SaveLastFrame(options_.screenshot_path))
             fprintf(stderr, "Cannot save screenshot : %s (%s)\n", options_.screenshot_path.c_str(), SDL_GetError());
          printf("Frame limit reached (%u frames)\n", options_.frames);
          if (options_.dump)
             DumpState();
-         return 0;
+         return exit_code_;
       }
    }
-   // Closed by the user
-   SaveConfig();
-   return 0;
+   // Closed by the user, or an unattended run that failed
+   if (exit_code_ == 0)
+      SaveConfig();
+   return exit_code_;
 }
 
 bool Application::InitWindow()
@@ -119,7 +141,7 @@ bool Application::InitWindow()
    SDL_SetRenderVSync(renderer_, 1);
 
    screen_texture_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, Display::WIDTH, Display::HEIGHT);
-   SDL_SetTextureScaleMode(screen_texture_, SDL_SCALEMODE_NEAREST);
+   SDL_SetTextureScaleMode(screen_texture_, SDL_SCALEMODE_PIXELART);
 
    // Dear ImGui
    IMGUI_CHECKVERSION();
@@ -233,6 +255,10 @@ bool Application::InitEmulation()
       rom_missing_ = true;
       config_edit_ = config_;
       show_config_ = true;
+   }
+   else if (!options_.load_snapshot.empty())
+   {
+      LoadSnapshot(options_.load_snapshot);
    }
    return true;
 }
@@ -394,6 +420,76 @@ void Application::AskRom()
    SDL_ShowOpenFileDialog(OnOpenRom, this, window_, filters, 2, config_edit_.rom_path.empty() ? nullptr : config_edit_.rom_path.c_str(), false);
 }
 
+// Snapshots
+void Application::SaveSnapshot(const std::string& path)
+{
+   emu_handler_->SaveSnapshot(path, [this](const std::string& error)
+   {
+      PostAction([this, error]()
+      {
+         message_ = error.empty() ? "Snapshot saved" : "Snapshot not saved : " + error;
+         message_end_ = SDL_GetTicks() + (error.empty() ? 3000 : 10000);
+      });
+   });
+}
+
+void Application::LoadSnapshot(const std::string& path)
+{
+   emu_handler_->LoadSnapshot(path, [this](const std::string& error)
+   {
+      PostAction([this, error]()
+      {
+         if (options_.hide)
+         {
+            if (!error.empty())
+            {
+               fprintf(stderr, "Cannot load the snapshot : %s\n", error.c_str());
+               exit_code_ = 1;
+               quit_ = true;
+            }
+            return;
+         }
+         message_ = error.empty() ? "Snapshot loaded" : "Snapshot not loaded : " + error;
+         message_end_ = SDL_GetTicks() + (error.empty() ? 3000 : 10000);
+         // The snapshot brings its slow RAM
+         if (error.empty())
+            running_.slow_ram_kb = emu_handler_->GetMotherboard()->GetBus()->GetSlowRamSize() / 1024;
+      });
+   });
+}
+
+void Application::OnSaveSnapshot(void* userdata, const char* const* filelist, int)
+{
+   if (filelist == nullptr || filelist[0] == nullptr)
+      return;
+   Application* app = static_cast<Application*>(userdata);
+   std::string path = filelist[0];
+   if (path.size() < 4 || SDL_strcasecmp(path.c_str() + path.size() - 4, ".uss") != 0)
+      path += ".uss";
+   app->PostAction([app, path]() { app->SaveSnapshot(path); });
+}
+
+void Application::OnLoadSnapshot(void* userdata, const char* const* filelist, int)
+{
+   if (filelist == nullptr || filelist[0] == nullptr)
+      return;
+   Application* app = static_cast<Application*>(userdata);
+   const std::string path = filelist[0];
+   app->PostAction([app, path]() { app->LoadSnapshot(path); });
+}
+
+void Application::AskSaveSnapshot()
+{
+   static const SDL_DialogFileFilter filters[] = { { "Snapshots", "uss" } };
+   SDL_ShowSaveFileDialog(OnSaveSnapshot, this, window_, filters, 1, nullptr);
+}
+
+void Application::AskLoadSnapshot()
+{
+   static const SDL_DialogFileFilter filters[] = { { "Snapshots", "uss;USS" }, { "All files", "*" } };
+   SDL_ShowOpenFileDialog(OnLoadSnapshot, this, window_, filters, 2, nullptr, false);
+}
+
 void Application::AskRecordSound()
 {
    static const SDL_DialogFileFilter filters[] = { { "WAV", "wav" } };
@@ -509,6 +605,18 @@ void Application::ProcessEvent(const SDL_Event& event)
          capture_set_ = capture_action_ = -1;
          break;
       }
+      // Quick snapshot
+      if (event.key.scancode == SDL_SCANCODE_F12)
+      {
+         if (!event.key.repeat)
+         {
+            if (event.key.mod & SDL_KMOD_SHIFT)
+               SaveSnapshot(QUICK_SNAPSHOT_FILE);
+            else
+               LoadSnapshot(QUICK_SNAPSHOT_FILE);
+         }
+         break;
+      }
       // The Amiga keyboard has no auto-repeat : the Amiga does it
       if (!event.key.repeat && !ImGui::GetIO().WantCaptureKeyboard)
          HostKey(event.key.scancode, true);
@@ -595,6 +703,19 @@ void Application::DrawMenu()
       ImGui::Separator();
       if (ImGui::MenuItem("Reset"))
          emu_handler_->Reset();
+      if (ImGui::BeginMenu("Snapshot"))
+      {
+         if (ImGui::MenuItem("Save..."))
+            AskSaveSnapshot();
+         if (ImGui::MenuItem("Load..."))
+            AskLoadSnapshot();
+         ImGui::Separator();
+         if (ImGui::MenuItem("Quick save", "Shift+F12"))
+            SaveSnapshot(QUICK_SNAPSHOT_FILE);
+         if (ImGui::MenuItem("Quick load", "F12"))
+            LoadSnapshot(QUICK_SNAPSHOT_FILE);
+         ImGui::EndMenu();
+      }
       if (ImGui::MenuItem("Save config"))
          SaveConfig();
       if (ImGui::MenuItem("Record sound (WAV)...", nullptr, recording_))
@@ -704,15 +825,17 @@ void Application::DrawScreen(float status_height)
       ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoNav;
    ImGui::Begin("##amiga_screen", nullptr, flags);
 
-   // Keep the aspect ratio
+   // The picture of a monitor : visible part of the frame only, 4:3
    const ImVec2 avail = ImGui::GetContentRegionAvail();
-   const float scale = std::max(0.01f, std::min(avail.x / SCREEN_WIDTH, avail.y / SCREEN_HEIGHT));
-   const ImVec2 size(SCREEN_WIDTH * scale, SCREEN_HEIGHT * scale);
+   const float height = std::max(8.0f, std::min(avail.x / MonitorPicture::ASPECT_RATIO, avail.y));
+   const ImVec2 size(height * MonitorPicture::ASPECT_RATIO, height);
    const ImVec2 cursor = ImGui::GetCursorScreenPos();
    const ImVec2 pos(cursor.x + (avail.x - size.x) / 2, cursor.y + (avail.y - size.y) / 2);
    ImGui::SetCursorScreenPos(pos);
-   ImGui::Image(ImTextureRef((ImTextureID)(intptr_t)screen_texture_), size, ImVec2(0, 0),
-      ImVec2(static_cast<float>(SCREEN_WIDTH) / Display::WIDTH, static_cast<float>(SCREEN_HEIGHT) / Display::HEIGHT));
+   ImGui::Image(ImTextureRef((ImTextureID)(intptr_t)screen_texture_), size,
+      ImVec2(static_cast<float>(MonitorPicture::LEFT) / Display::WIDTH, static_cast<float>(MonitorPicture::TOP) / Display::HEIGHT),
+      ImVec2(static_cast<float>(MonitorPicture::LEFT + MonitorPicture::WIDTH) / Display::WIDTH,
+         static_cast<float>(MonitorPicture::TOP + MonitorPicture::HEIGHT) / Display::HEIGHT));
 
    // Mouse : position in Amiga pixels, buttons while over the screen (left, right, middle)
    static const ImGuiMouseButton MOUSE_BUTTONS[3] = { ImGuiMouseButton_Left, ImGuiMouseButton_Right, ImGuiMouseButton_Middle };
@@ -720,7 +843,8 @@ void Application::DrawScreen(float status_height)
    const ImGuiIO& io = ImGui::GetIO();
    if (ImGui::IsItemHovered())
    {
-      hardware_io->SetMouvePos(static_cast<int>((io.MousePos.x - pos.x) / scale), static_cast<int>((io.MousePos.y - pos.y) / scale));
+      hardware_io->SetMouvePos(static_cast<int>((io.MousePos.x - pos.x) * MonitorPicture::WIDTH / size.x),
+         static_cast<int>((io.MousePos.y - pos.y) * MonitorPicture::HEIGHT / size.y));
       for (int b = 0; b < 3; b++)
       {
          const ImGuiMouseButton button = MOUSE_BUTTONS[b];
@@ -794,6 +918,11 @@ void Application::DrawStatusBar(float status_height)
    {
       ImGui::SameLine(0, 30);
       ImGui::TextColored(ImVec4(1, 0.3f, 0.3f, 1), "REC");
+   }
+   if (SDL_GetTicks() < message_end_)
+   {
+      ImGui::SameLine(0, 30);
+      ImGui::TextUnformatted(message_.c_str());
    }
    ImGui::End();
 }

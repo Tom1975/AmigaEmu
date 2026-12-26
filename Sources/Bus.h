@@ -1,5 +1,5 @@
 #pragma once
-
+class StateArchive;
 #include <vector>
 
 #include "CIA8520.h"
@@ -23,6 +23,9 @@ public:
 
    Bus();
    virtual ~Bus();
+
+   // Snapshot : gives every member
+   void SyncState(StateArchive& archive);
 
    // Init Bus
    void SetRom(unsigned char* rom)
@@ -203,17 +206,17 @@ protected:
       {}
       virtual void DoDma();
 
-      CurrentOperation current_operation_;
+      CurrentOperation current_operation_ = NONE;
       unsigned int address_;
       unsigned int tick_to_access_;
-      InOutSignal    uds_;
-      InOutSignal    lds_;
+      InOutSignal    uds_ = INACTIVE;
+      InOutSignal    lds_ = INACTIVE;
    };
 
    bool operation_complete_;
    unsigned int address_;
    unsigned int tick_to_access_;
-   unsigned short data_;
+   unsigned short data_ = 0;
 
    DmaOperation* pending_;
    DmaOperationMemory operation_memory;
@@ -230,7 +233,7 @@ protected:
 
    unsigned int tick_count_;
 
-   InOutSignal    rw_;
+   InOutSignal    rw_ = INACTIVE;
    InOutSignal    as_;
    InOutSignal    dtack_;
    InOutSignal    berr_;
@@ -240,10 +243,10 @@ protected:
    InOutSignal    bg_;
    InOutSignal    bgack_;
 
-   InOutSignal    uds_;
-   InOutSignal    lds_;
+   InOutSignal    uds_ = INACTIVE;
+   InOutSignal    lds_ = INACTIVE;
 
-   InOutSignal    rst_;
+   InOutSignal    rst_ = INACTIVE;
 
 
    // ROM
@@ -273,7 +276,7 @@ protected:
 
    unsigned int odd_counter_;
 
-   unsigned char register_trace_[0x200];
+   unsigned char register_trace_[0x200] = {};
 
    unsigned short potgo_ = 0;
 

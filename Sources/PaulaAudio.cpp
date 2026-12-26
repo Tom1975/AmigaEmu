@@ -1,4 +1,5 @@
 #include "PaulaAudio.h"
+#include "StateArchive.h"
 
 PaulaAudio::PaulaAudio()
 {
@@ -256,4 +257,15 @@ bool PaulaAudio::DmaSlot(int index, unsigned int& address)
    address = channel.pt;
    channel.pt = channel.latched_reload ? channel.lc : ((channel.pt + 2) & 0x7FFFF);
    return true;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Snapshot
+void PaulaAudio::SyncState(StateArchive& archive)
+{
+   archive.Tag(0x41554430);      // AUD0
+   for (Channel& c : channels_)
+      archive.Sync(c.state, c.lc, c.len, c.per, c.vol, c.dat, c.pt, c.length_count, c.period_count, c.buffer, c.sample, c.dac, c.intreq2,
+         c.request, c.request_reload, c.latched_request, c.latched_reload, c.attach_volume, c.attach_period);
+   archive.Sync(volume_count_);
 }

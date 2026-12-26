@@ -1,5 +1,5 @@
 #pragma once
-
+class StateArchive;
 #include <cstddef>
 
 class Motherboard;
@@ -10,6 +10,9 @@ class CIA8520
 public:
    CIA8520(Motherboard* motherboard, Keyboard * keyboard, unsigned short intreq);
    virtual ~CIA8520();
+
+   // Snapshot : gives every member
+   void SyncState(StateArchive& archive);
 
    void Reset();
 
@@ -50,7 +53,7 @@ protected:
    bool tod_counter_on_;
    unsigned int event_;
    unsigned int alarm_;
-   unsigned int latched_alarm_;
+   unsigned int latched_alarm_ = 0;
 
    // Serial handling
    unsigned char sdr_;

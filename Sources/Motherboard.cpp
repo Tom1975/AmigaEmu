@@ -1,4 +1,5 @@
 #include "Motherboard.h"
+#include "StateArchive.h"
 #include "RomInfo.h"
 #include <cstdio>
 #include <string>
@@ -283,7 +284,7 @@ void Motherboard::TickCCKQ(bool up)
 void Motherboard::TickDebug()
 {
    INIT_CHRONOGRAM_LINES
-   static bool up_tick = false;
+   const bool up_tick = (debug_count_ & 1) != 0;
 
    //Tick28Mhz(up_tick);
    if (up_tick)
@@ -295,7 +296,6 @@ void Motherboard::TickDebug()
       Tick28Mhz_DOWN
    }
 
-   up_tick = !up_tick;
    switch ((debug_count_++)&0xF)
    {
    case 0:
@@ -455,4 +455,44 @@ void Motherboard::Reset()
    sound_mixer_.Reset();
 
    counters_ = 0;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Snapshot
+bool Motherboard::RunToSnapshotPoint()
+{
+   // 10 frames : a stopped CPU is waken up by an interrupt
+   for (int i = 0; i < 16 * 71000 * 10; i++)
+   {
+      if (m68k_.IsSnapshotPoint())
+         return true;
+      TickDebug();
+   }
+   FinishTick();
+   return false;
+}
+
+// The snapshot can be in the middle of the 16 steps of a tick
+void Motherboard::FinishTick()
+{
+   while ((debug_count_ & 0xF) != 0)
+      TickDebug();
+   debug_count_ = 0;
+}
+
+void Motherboard::SyncState(StateArchive& archive)
+{
+   archive.Tag(0x4D423030);      // MB00
+   debug_count_ &= 0xF;
+   archive.Sync(counters_, debug_count_, cck_count_, count_E_, dma_control_.dmacon_);
+   m68k_.SyncState(archive);
+   bus_.SyncState(archive);
+   agnus_.SyncState(archive);
+   bitplanes_.SyncState(archive);
+   denise_.SyncState(archive);
+   paula_.SyncState(archive);
+   cia_a_.SyncState(archive);
+   cia_b_.SyncState(archive);
+   keyboard_.SyncState(archive);
+   drive_.SyncState(archive);
 }

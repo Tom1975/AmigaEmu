@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "Paula.h"
+#include "StateArchive.h"
 #include "Bus.h"
 
 #define LOG(...) if (logger_)logger_->Log(ILogger::Severity::SEV_DEBUG, __VA_ARGS__);
@@ -320,4 +321,14 @@ void Paula::CheckInt()
       else if (pending & (SOFT | DSKBLK | TBE)) level = 1;
    }
    *interrupt_pin_ = level;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Snapshot
+void Paula::SyncState(StateArchive& archive)
+{
+   archive.Tag(0x50415530);      // PAU0
+   archive.Sync(int_req_, int_ena_, serper_, dsk_counter_clock_, spin_counter_clock_, dsklen_, adkcon_, sync_, dsk_dat_, dsk_dat_long_,
+      dsk_dat_fetch_data_, fetch_index_, fetch_read_index_, dsk_byte_, disk_bit_count_, shift_data_sync_, sync_ok_, dsk_dma_pt_);
+   audio_.SyncState(archive);
 }

@@ -1,4 +1,5 @@
 #include "CIA8520.h"
+#include "StateArchive.h"
 #include "Motherboard.h"
 #include "Keyboard.h"
 
@@ -381,4 +382,13 @@ void CIA8520::Cnt(bool set)
       sdr_ = shift_register_;
       SetInterrupt(SP);
    }
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Snapshot
+void CIA8520::SyncState(StateArchive& archive)
+{
+   archive.Tag(0x43494130);      // CIA0
+   archive.Sync(pra_, ddra_, prb_, ddrb_, timer_a_, timer_a_latch_, timer_b_, timer_b_latch_, tod_counter_on_, event_, alarm_, latched_alarm_,
+      sdr_, shift_register_, sdr_shift_size_, sp_, cnt_, sdr_out_half_bits_, sdr_out_pending_, flag_, icr_, icr_mask_, cra_, crb_);
 }

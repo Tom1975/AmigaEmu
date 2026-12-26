@@ -1,4 +1,5 @@
 #include "Denise.h"
+#include "StateArchive.h"
 #include "Motherboard.h"
 #include <string.h>
 #include <utility>
@@ -6,6 +7,13 @@
 //#define COLOR2RGB(col) (unsigned int)((((col>>8)&0xF) << 20) + (((col>>4)&0xF) << 12) + ((col&0xF)<<4))
 #define COLOR2RGB(col) (unsigned int)( (((col>>8)&0xF) << 20)+(((col>>8)&0xF) << 16) + (((col>>4)&0xF) << 12)+(((col>>4)&0xF) << 8) + ((col&0xF)<<4)+((col&0xF)))
 
+
+namespace
+{
+   const int HSYNC_HPOS = 18;       // Color clock of the HSync (Agnus)
+   const int CCK_PER_LINE = 227;
+   const int NEXT_LINE = 1024;      // After every position of a line
+}
 
 Denise::Denise() : frame_(nullptr), hpos_counter_(0), lores_h_(0), ham_color_(0), in_vertical_window_(false),
    diwstrt_(nullptr), diwstop_(nullptr), bitplanes_(nullptr), current_line_(0), motherboard_(nullptr),
@@ -26,6 +34,8 @@ Denise::~Denise()
 void Denise::Reset()
 {
    memset(color_, 0, sizeof(color_));
+   memset(shown_color_, 0, sizeof(shown_color_));
+   nb_color_changes_ = 0;
    pixel_counter_ = 0;
    hpos_counter_ = 0;
    lores_h_ = 0;
@@ -54,6 +64,8 @@ void Denise::StrHor()
 {
    hpos_counter_ = 0;
    lores_h_ = 0;
+   // The end of the line before is in the blanking
+   ApplyColorChanges(NEXT_LINE);
 
    // Vertical display window : VSTART included, VSTOP excluded (V8 of VSTOP is the inverse of V7)
    const unsigned int vpos = motherboard_ != nullptr ? motherboard_->GetAgnus()->GetVerticalPos() : 0;
@@ -173,11 +185,11 @@ unsigned int Denise::PixelColor(unsigned char raw, unsigned char sprite, int pai
       for (auto& layer : layers)
       {
          if (sprite != 0 && pair < layer.priority)
-            return ToRGB(color_[sprite]);
+            return ToRGB(shown_color_[sprite]);
          if (layer.value != 0)
-            return ToRGB(color_[layer.color]);
+            return ToRGB(shown_color_[layer.color]);
       }
-      return ToRGB(color_[sprite != 0 ? sprite : 0]);
+      return ToRGB(shown_color_[sprite != 0 ? sprite : 0]);
    }
 
    const unsigned char index = static_cast<unsigned char>(raw & ((1 << nb_bitplanes_) - 1));
@@ -188,7 +200,7 @@ unsigned int Denise::PixelColor(unsigned char raw, unsigned char sprite, int pai
       const unsigned short value = index & 0xF;
       switch ((index >> 4) & 3)
       {
-      case 0: ham_color_ = color_[value]; break;
+      case 0: ham_color_ = shown_color_[value]; break;
       case 1: ham_color_ = static_cast<unsigned short>((ham_color_ & 0xFF0) | value); break;
       case 2: ham_color_ = static_cast<unsigned short>((ham_color_ & 0x0FF) | (value << 8)); break;
       case 3: ham_color_ = static_cast<unsigned short>((ham_color_ & 0xF0F) | (value << 4)); break;
@@ -198,16 +210,16 @@ unsigned int Denise::PixelColor(unsigned char raw, unsigned char sprite, int pai
    else if (index >= 32)
    {
       // Extra Half Brite
-      color = (color_[index & 0x1F] >> 1) & 0x777;
+      color = (shown_color_[index & 0x1F] >> 1) & 0x777;
    }
    else
    {
-      color = color_[index];
+      color = shown_color_[index];
    }
 
    // Single playfield : PF2P gives the priority against the sprites
    if (sprite != 0 && (index == 0 || pair < pf2_priority))
-      return ToRGB(color_[sprite]);
+      return ToRGB(shown_color_[sprite]);
    return ToRGB(color);
 }
 
@@ -226,6 +238,8 @@ void Denise::GetRGB(unsigned int * display)
    // Raw values out of the shifters, one per hires pixel
    if ((bitplanes_->bplcon0_ & 0x8000) == 0)
    {
+      // The shifters are loaded at fixed positions of the line, whatever was displayed before (high resolution...)
+      pixel_counter_ = static_cast<unsigned char>((h - H_OFFSET) & 8);
       for (int i = 0; i < 8; i++)
       {
          const unsigned char raw = used_display_[pixel_counter_++];
@@ -250,6 +264,8 @@ void Denise::GetRGB(unsigned int * display)
    // A sprite pixel covers two hires pixels
    for (int i = 0; i < 8; i++)
    {
+      if (nb_color_changes_ > 0)
+         ApplyColorChanges(h + i);
       int pair = 0;
       unsigned char sprite = SpritePixel(h + i, pair);
       const bool visible = in_vertical_window_ && h + i >= hstart && h + i < hstop;
@@ -310,6 +326,30 @@ void Denise::DisplayWordBkg()
 void Denise::SetColor(unsigned int colornumber, unsigned short data)
 {
    color_[colornumber & 0x1F] = data & 0xFFF;
+
+   // 2 lowres pixels per color clock. The start of the counter is still on the line before, until the HSync
+   int hpos = motherboard_ != nullptr ? static_cast<int>(motherboard_->GetAgnus()->GetHorizontalPos()) : 0;
+   if (hpos < HSYNC_HPOS)
+      hpos += CCK_PER_LINE;
+   if (nb_color_changes_ == MAX_COLOR_CHANGES)
+      ApplyColorChanges(color_changes_[0].h);
+   color_changes_[nb_color_changes_++] = { hpos * 2, static_cast<unsigned char>(colornumber & 0x1F), color_[colornumber & 0x1F] };
+}
+
+// Colors written until the position h
+void Denise::ApplyColorChanges(int h)
+{
+   unsigned int done = 0;
+   while (done < nb_color_changes_ && color_changes_[done].h <= h)
+   {
+      shown_color_[color_changes_[done].index] = color_changes_[done].color;
+      done++;
+   }
+   if (done == 0)
+      return;
+   for (unsigned int i = done; i < nb_color_changes_; i++)
+      color_changes_[i - done] = color_changes_[i];
+   nb_color_changes_ -= done;
 }
 
 ////////////////////////////////
@@ -419,4 +459,31 @@ void Denise::Sprite::Reset()
    shift_a_ = shift_b_ = 0;
    shift_count_ = 0;
    dma_state_ = DMA_IDLE;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Snapshot
+void Denise::SyncState(StateArchive& archive)
+{
+   archive.Tag(0x44454E30);      // DEN0
+   archive.Sync(bplxdat_, nb_bitplanes_, current_line_, pixel_counter_, color_, display_, used_display_, delay_line_, delay_pos_,
+      hpos_counter_, lores_h_, ham_color_, in_vertical_window_);
+   if (archive.GetVersion() >= 2)
+   {
+      archive.Sync(shown_color_, nb_color_changes_);
+      for (ColorChange& change : color_changes_)
+         archive.Sync(change.h, change.index, change.color);
+      if (nb_color_changes_ > MAX_COLOR_CHANGES)
+      {
+         nb_color_changes_ = 0;
+         archive.Fail();
+      }
+   }
+   else
+   {
+      memcpy(shown_color_, color_, sizeof(shown_color_));
+      nb_color_changes_ = 0;
+   }
+   for (Sprite& s : sprites_)
+      archive.Sync(s.ptr_, s.svpos_, s.shpos_, s.evpos_, s.attached_, s.datA_, s.datB_, s.armed_, s.shift_a_, s.shift_b_, s.shift_count_, s.dma_state_);
 }

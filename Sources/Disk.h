@@ -1,5 +1,5 @@
 #pragma once
-
+class StateArchive;
 #include <string>
 #include <cstdint>
 
@@ -37,6 +37,9 @@ public:
    Disk();
    Disk(std::string filepath, ILogger* logger = nullptr);
    virtual ~Disk();
+
+   // Snapshot : gives every member
+   void SyncState(StateArchive& archive);
 
    void Init(ILogger* log);
    bool LoadFile(std::string filepath);

@@ -1,4 +1,5 @@
 #include "Bus.h"
+#include "StateArchive.h"
 #include <cstdio>
 #include <cstring>
 #include <algorithm>
@@ -1157,4 +1158,19 @@ unsigned int Bus::Read32(unsigned int address)
    }
    const unsigned int value = static_cast<unsigned int*>(real_address)[0];
    return SWAP_UINT32(value);
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Snapshot (the memory is saved apart)
+void Bus::SyncState(StateArchive& archive)
+{
+   archive.Tag(0x42555330);      // BUS0
+   bool pending = pending_ != nullptr;
+   archive.Sync(current_operation_, operation_complete_, address_, tick_to_access_, data_, pending, wait_dma_to_complete_,
+      agnus_bus_required_, cpu_blitter_wait_, tick_count_, odd_counter_);
+   pending_ = pending ? &operation_memory : nullptr;
+   archive.Sync(operation_memory.operation_complete_, operation_memory.data_, operation_memory.current_operation_,
+      operation_memory.address_, operation_memory.tick_to_access_, operation_memory.uds_, operation_memory.lds_);
+   archive.Sync(rw_, as_, dtack_, berr_, vpa_, br_, bg_, bgack_, uds_, lds_, rst_, memory_overlay_, potgo_);
+   archive.Bytes(register_trace_, sizeof(register_trace_));
 }

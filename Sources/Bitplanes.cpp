@@ -1,4 +1,5 @@
 #include "Bitplanes.h"
+#include "StateArchive.h"
 #include "Motherboard.h"
 
 
@@ -205,3 +206,12 @@ void Bitplanes::SetCon2(unsigned short data)
 
 // affichage : 
 // De DDFSTRT a DDFSTOP, on affiche via le DMA, les bitplanes
+
+/////////////////////////////////////////////////////////////////////////////
+// Snapshot
+void Bitplanes::SyncState(StateArchive& archive)
+{
+   archive.Tag(0x42504C30);      // BPL0
+   archive.Sync(bplcon0_, bplcon1_, bplcon2_, bpl1mod_, bpl2mod_, bplxpt_, in_windows_, nb_bitplanes_, bitplane_fetch_,
+      bitplane_fetch_count_, modulo_pending_);
+}

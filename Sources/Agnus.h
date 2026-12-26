@@ -1,5 +1,5 @@
 #pragma once
-
+class StateArchive;
 class Motherboard;
 
 #include "Copper.h"
@@ -12,6 +12,9 @@ public:
    friend class Bus;
 
    Agnus();
+
+   // Snapshot : gives every member
+   void SyncState(StateArchive& archive);
    virtual ~Agnus();
 
    void Init(Motherboard* motherboard)
@@ -70,13 +73,13 @@ protected:
 
    ////////////////////////////////
    // Various registers
-   unsigned short diwstrt_;
-   unsigned short diwstop_;
+   unsigned short diwstrt_ = 0;
+   unsigned short diwstop_ = 0;
    unsigned short ddfstrt_;
    unsigned short ddfstop_;
 
-   unsigned short bplxpth_[6];
-   unsigned short bplxptl_[6];
+   unsigned short bplxpth_[6] = {};
+   unsigned short bplxptl_[6] = {};
 
    ////////////////////////////////
    // DISPLAY
