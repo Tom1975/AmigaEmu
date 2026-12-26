@@ -42,7 +42,7 @@ Every push on `develop` or `master` and every pull request is built and tested b
 packages can be downloaded from the page of each run. macOS has its own workflow (`macos.yml`).
 
 A tag pushed on `master` runs the same checks, then publishes a
-[release](https://github.com/Tom1975/AmigaEmu/releases) with the Windows and Linux packages, and the macOS one if it could be built
+[release](https://github.com/Tom1975/AmigaEmu/releases) with the Windows (installer, zip) and Linux (`.deb`, `.tar.gz`) packages, and the macOS one if it could be built
 (`.github/workflows/release.yml`) :
 
 ```
@@ -95,10 +95,17 @@ ctest --test-dir build --output-on-failure
 
 # How to run
 
-Packages of the [releases](https://github.com/Tom1975/AmigaEmu/releases) : extract, then run `AmigaEmu` from its
-folder. A Kickstart ROM is needed (not provided).
+Packages of the [releases](https://github.com/Tom1975/AmigaEmu/releases). A Kickstart ROM is needed (not provided).
 
-* Windows : 64 bits.
+To install it, with a menu entry :
+
+* Windows : `AmigaEmu-<version>-windows-x64-setup.exe`, for the current user (no administrator rights) or for everybody.
+  It is not signed : if SmartScreen blocks it, "More info", then "Run anyway".
+* Debian 12, Ubuntu 22.04 or later : `sudo apt install ./AmigaEmu-<version>-linux-x64.deb`, then `amigaemu`.
+
+Without installation (`.zip`, `.tar.gz`) : extract, then run `AmigaEmu` from its folder.
+
+* Windows : 64 bits, Windows 10 or later.
 * Linux : x86-64, glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36...).
 * macOS : Apple Silicon, macOS 11 or later. The executable is not notarized : if macOS blocks it, run
   `xattr -dr com.apple.quarantine .` in its folder.
@@ -111,6 +118,9 @@ stops, when they are opened, or with their "Refresh" button. Their layout is kep
 ## Configuration
 
 "General > Configuration..." : saved in `config/config.ini` (in the current directory).
+
+When the emulator is installed, all the files of `config/` are in `%APPDATA%\AmigaEmu` (Windows) or
+`~/.local/share/AmigaEmu` (Linux) instead. They are kept when it is uninstalled.
 
 * **Machine** : model (Amiga 500, OCS, PAL : the only one emulated for now), Kickstart ROM (its version and
   checksum are shown ; 256 or 512 KB, not the encrypted Amiga Forever images), slow RAM at `$C00000` (none,

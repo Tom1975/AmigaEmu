@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=AmigaEmu
+GenericName=Amiga emulator
+GenericName[fr]=Émulateur Amiga
+Comment=Amiga 500 emulator
+Comment[fr]=Émulateur d'Amiga 500
+Exec=amigaemu
+Icon=amigaemu
+Terminal=false
+Categories=Game;Emulator;

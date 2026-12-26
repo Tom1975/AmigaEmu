@@ -202,7 +202,7 @@ void Application::DrawConfigWindow()
    if (power_cycle)
       ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f), "The machine changes : the Amiga will be switched off and on.");
    else
-      ImGui::TextDisabled("Saved in %s", "config/config.ini");
+      ImGui::TextDisabled("Saved in %s", ConfigPath("config.ini").c_str());
 
    ImGui::BeginDisabled(!rom_info_.valid);
    if (ImGui::Button("OK", ImVec2(100, 0)))

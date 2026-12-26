@@ -36,13 +36,20 @@ jobs:
       - name: Package
         shell: pwsh
         run: ./.github/package-windows.ps1 -BinDir build/AmigaEmu/Release -Version $env:VERSION -OutDir dist
-      - name: Run the package
+      - name: Installer
+        shell: pwsh
+        run: ./.github/package-installer.ps1 -Version $env:VERSION -OutDir dist
+      - name: Run the packages
         shell: bash
-        run: python .github/smoke-test.py dist/*.zip
+        run: |
+          python .github/smoke-test.py dist/*.zip
+          python .github/smoke-test.py dist/*-setup.exe
       - uses: actions/upload-artifact@v7
         with:
           name: AmigaEmu-windows-x64
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/*.exe
           if-no-files-found: error
 
   # The oldest Ubuntu available : the executable needs a glibc at least as recent as the one here
@@ -74,12 +81,18 @@ jobs:
         run: ctest --test-dir build --output-on-failure
       - name: Package
         run: sh .github/package-unix.sh build/AmigaEmu "$VERSION" linux-x64 dist
-      - name: Run the package
-        run: python3 .github/smoke-test.py dist/*.tar.gz
+      - name: Debian package
+        run: sh .github/package-deb.sh build/AmigaEmu "$VERSION" dist
+      - name: Run the packages
+        run: |
+          python3 .github/smoke-test.py dist/*.tar.gz
+          python3 .github/smoke-test.py dist/*.deb
       - uses: actions/upload-artifact@v7
         with:
           name: AmigaEmu-linux-x64
-          path: dist/*.tar.gz
+          path: |
+            dist/*.tar.gz
+            dist/*.deb
           if-no-files-found: error
 
   sanitizers:

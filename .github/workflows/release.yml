@@ -54,4 +54,4 @@ jobs:
       - name: Create the release
         run: |
           ls -l dist
-          gh release create "$TAG" dist/*.zip dist/*.tar.gz --verify-tag --title "AmigaEmu $TAG" --generate-notes
+          gh release create "$TAG" dist/*.exe dist/*.zip dist/*.deb dist/*.tar.gz --verify-tag --title "AmigaEmu $TAG" --generate-notes

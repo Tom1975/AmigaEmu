@@ -75,6 +75,8 @@ private:
 
    // Configuration
    void SaveConfig();
+   // File of the configuration folder
+   static std::string ConfigPath(const char* file);
    void LoadConfig();
    // The configuration edited becomes the current one : ports at once, machine by a power cycle
    void ApplyConfig(const Configuration& config);

@@ -13,9 +13,26 @@
 
 namespace
 {
-   const char* CONFIG_FILE = "config/config.ini";
-   const char* IMGUI_FILE = "config/imgui.ini";
-   const char* QUICK_SNAPSHOT_FILE = "config/quick.uss";
+   // Folder of the files written by the emulator : "config" in the current directory, or the folder of the user
+   // when it is installed (the packages put installed.txt next to the executable, its folder is read only)
+   std::string FindConfigFolder()
+   {
+      const char* base = SDL_GetBasePath();
+      if (base != nullptr && SDL_GetPathInfo((std::string(base) + "installed.txt").c_str(), nullptr))
+      {
+         if (char* pref = SDL_GetPrefPath(nullptr, "AmigaEmu"))
+         {
+            const std::string folder = pref;
+            SDL_free(pref);
+            return folder;
+         }
+      }
+      return "config/";
+   }
+
+   const char* CONFIG_FILE = "config.ini";
+   const char* IMGUI_FILE = "imgui.ini";
+   const char* QUICK_SNAPSHOT_FILE = "quick.uss";
 
    // Part of the frame buffer shown on screen. A row starts at the HSync (hpos 18) : a PAL line (227 CCK,
    // 4 columns each) ends 209 CCK later, the next columns would show the start of the next line
@@ -148,8 +165,9 @@ bool Application::InitWindow()
    ImGui::CreateContext();
    ImGuiIO& io = ImGui::GetIO();
    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_DockingEnable;
-   SDL_CreateDirectory("config");
-   io.IniFilename = IMGUI_FILE;
+   SDL_CreateDirectory(ConfigPath("").c_str());
+   static const std::string imgui_file = ConfigPath(IMGUI_FILE);     // ImGui keeps the pointer
+   io.IniFilename = imgui_file.c_str();
    ImGui::StyleColorsDark();
    if (scale > 0)
    {
@@ -266,9 +284,15 @@ bool Application::InitEmulation()
 /////////////////////////////////////////////////////////////////////////////
 // Configuration load / save
 /////////////////////////////////////////////////////////////////////////////
+std::string Application::ConfigPath(const char* file)
+{
+   static const std::string folder = FindConfigFolder();
+   return folder + file;
+}
+
 void Application::SaveConfig()
 {
-   Settings settings(CONFIG_FILE);
+   Settings settings(ConfigPath(CONFIG_FILE));
    settings.Load();
 
    // Breakpoints
@@ -290,12 +314,12 @@ void Application::SaveConfig()
       settings.SetString("disk/df0_path_file", df0_path_);
 
    if (!settings.Save())
-      fprintf(stderr, "Cannot save the configuration : %s\n", CONFIG_FILE);
+      fprintf(stderr, "Cannot save the configuration : %s\n", ConfigPath(CONFIG_FILE).c_str());
 }
 
 void Application::LoadConfig()
 {
-   Settings settings(CONFIG_FILE);
+   Settings settings(ConfigPath(CONFIG_FILE));
    settings.Load();
 
    speed_percent_ = settings.GetInt("emulation/speed", 100);
@@ -611,9 +635,9 @@ void Application::ProcessEvent(const SDL_Event& event)
          if (!event.key.repeat)
          {
             if (event.key.mod & SDL_KMOD_SHIFT)
-               SaveSnapshot(QUICK_SNAPSHOT_FILE);
+               SaveSnapshot(ConfigPath(QUICK_SNAPSHOT_FILE));
             else
-               LoadSnapshot(QUICK_SNAPSHOT_FILE);
+               LoadSnapshot(ConfigPath(QUICK_SNAPSHOT_FILE));
          }
          break;
       }
@@ -711,9 +735,9 @@ void Application::DrawMenu()
             AskLoadSnapshot();
          ImGui::Separator();
          if (ImGui::MenuItem("Quick save", "Shift+F12"))
-            SaveSnapshot(QUICK_SNAPSHOT_FILE);
+            SaveSnapshot(ConfigPath(QUICK_SNAPSHOT_FILE));
          if (ImGui::MenuItem("Quick load", "F12"))
-            LoadSnapshot(QUICK_SNAPSHOT_FILE);
+            LoadSnapshot(ConfigPath(QUICK_SNAPSHOT_FILE));
          ImGui::EndMenu();
       }
       if (ImGui::MenuItem("Save config"))

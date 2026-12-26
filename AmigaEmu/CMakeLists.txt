@@ -21,9 +21,14 @@ file( GLOB HEADERS "*.h" )
 
 if(WIN32)
   add_definitions(-DWIN32 )
+  # Icon ; UTF-8 file names for fopen (the paths given by SDL are in UTF-8)
+  set(RESOURCES AmigaEmu.rc)
+  if(MSVC)
+    list(APPEND RESOURCES AmigaEmu.manifest)
+  endif()
 endif()
 
-add_executable (AmigaEmu WIN32 ${SRCS} ${HEADERS})
+add_executable (AmigaEmu WIN32 ${SRCS} ${HEADERS} ${RESOURCES})
 
 target_include_directories(AmigaEmu PRIVATE ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_CURRENT_LIST_DIR}/../Sources)
 target_compile_features(AmigaEmu PRIVATE cxx_std_17)
