@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <filesystem>
 #include <SDL3/SDL.h>
 
 #include "imgui.h"
@@ -13,9 +14,26 @@
 
 namespace
 {
-   const char* CONFIG_FILE = "config/config.ini";
-   const char* IMGUI_FILE = "config/imgui.ini";
-   const char* QUICK_SNAPSHOT_FILE = "config/quick.uss";
+   // Folder of the files written by the emulator : "config" in the current directory, or the folder of the user
+   // when it is installed (the packages put installed.txt next to the executable, its folder is read only)
+   std::string FindConfigFolder()
+   {
+      const char* base = SDL_GetBasePath();
+      if (base != nullptr && SDL_GetPathInfo((std::string(base) + "installed.txt").c_str(), nullptr))
+      {
+         if (char* pref = SDL_GetPrefPath(nullptr, "AmigaEmu"))
+         {
+            const std::string folder = pref;
+            SDL_free(pref);
+            return folder;
+         }
+      }
+      return "config/";
+   }
+
+   const char* CONFIG_FILE = "config.ini";
+   const char* IMGUI_FILE = "imgui.ini";
+   const char* QUICK_SNAPSHOT_FILE = "quick.uss";
 
    // Part of the frame buffer shown on screen. A row starts at the HSync (hpos 18) : a PAL line (227 CCK,
    // 4 columns each) ends 209 CCK later, the next columns would show the start of the next line
@@ -57,6 +75,8 @@ Application::~Application()
 int Application::Run(const LaunchOptions& options)
 {
    options_ = options;
+   if (options_.fullscreen)
+      options_.run = true;
 
    if (!options_.hide && !InitWindow())
       return 1;
@@ -169,8 +189,9 @@ bool Application::InitWindow()
    ImGui::CreateContext();
    ImGuiIO& io = ImGui::GetIO();
    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_DockingEnable;
-   SDL_CreateDirectory("config");
-   io.IniFilename = IMGUI_FILE;
+   SDL_CreateDirectory(ConfigPath("").c_str());
+   static const std::string imgui_file = ConfigPath(IMGUI_FILE);     // ImGui keeps the pointer
+   io.IniFilename = imgui_file.c_str();
    ImGui::StyleColorsDark();
    if (scale > 0)
    {
@@ -179,6 +200,9 @@ bool Application::InitWindow()
    }
    ImGui_ImplSDL3_InitForSDLRenderer(window_, renderer_);
    ImGui_ImplSDLRenderer3_Init(renderer_);
+
+   if (options_.fullscreen)
+      SetFullscreen(true);
 
    // Debug windows : registered to the emulation before it starts
    cpu_window_.reset(new CpuWindow(emu_handler_.get()));
@@ -272,7 +296,9 @@ bool Application::InitEmulation()
       fprintf(stderr, "%s\n", message.c_str());
       if (!interactive)
          return false;
-      SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "AmigaEmu", (message + "\nChoose a Kickstart in the configuration.").c_str(), window_);
+      // Not in fullscreen : it cannot be closed with a game controller. The configuration says it too
+      if (!options_.fullscreen)
+         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "AmigaEmu", (message + "\nChoose a Kickstart in the configuration.").c_str(), window_);
       rom_missing_ = true;
       config_edit_ = config_;
       show_config_ = true;
@@ -287,9 +313,15 @@ bool Application::InitEmulation()
 /////////////////////////////////////////////////////////////////////////////
 // Configuration load / save
 /////////////////////////////////////////////////////////////////////////////
+std::string Application::ConfigPath(const char* file)
+{
+   static const std::string folder = FindConfigFolder();
+   return folder + file;
+}
+
 void Application::SaveConfig()
 {
-   Settings settings(CONFIG_FILE);
+   Settings settings(ConfigPath(CONFIG_FILE));
    settings.Load();
 
    // Breakpoints
@@ -311,12 +343,12 @@ void Application::SaveConfig()
       settings.SetString("disk/df0_path_file", df0_path_);
 
    if (!settings.Save())
-      fprintf(stderr, "Cannot save the configuration : %s\n", CONFIG_FILE);
+      fprintf(stderr, "Cannot save the configuration : %s\n", ConfigPath(CONFIG_FILE).c_str());
 }
 
 void Application::LoadConfig()
 {
-   Settings settings(CONFIG_FILE);
+   Settings settings(ConfigPath(CONFIG_FILE));
    settings.Load();
 
    speed_percent_ = settings.GetInt("emulation/speed", 100);
@@ -350,6 +382,8 @@ void Application::InsertDisk(const std::string& path)
    else
    {
       fprintf(stderr, "Cannot load disk image : %s\n", path.c_str());
+      message_ = "Cannot load the disk image " + path;
+      message_end_ = SDL_GetTicks() + 10000;
       delete disk;
    }
 }
@@ -402,72 +436,82 @@ void Application::RunPostedActions()
       action();
 }
 
-void Application::OnOpenDisk(void* userdata, const char* const* filelist, int)
+// Dialog of the system asked : what to do with the answer
+struct Application::FileRequest
 {
-   if (filelist == nullptr || filelist[0] == nullptr)
-      return;
-   Application* app = static_cast<Application*>(userdata);
-   const std::string path = filelist[0];
-   app->PostAction([app, path]() { app->InsertDisk(path); });
-}
+   Application* app;
+   bool save;
+   std::string title, extension, filter, start;
+   std::function<void(const std::string&)> result;
+   SDL_DialogFileFilter filters[2];
+};
 
-void Application::OnSaveDisk(void* userdata, const char* const* filelist, int)
+void Application::AskFile(bool save, const char* title, const char* extension, const std::string& start,
+   std::function<void(const std::string&)> result)
 {
-   if (filelist == nullptr || filelist[0] == nullptr)
-      return;
-   Application* app = static_cast<Application*>(userdata);
-   std::string path = filelist[0];
-   if (path.size() < 4 || SDL_strcasecmp(path.c_str() + path.size() - 4, ".adf") != 0)
-      path += ".adf";
-   app->PostAction([app, path]() { app->SaveDisk(path); });
-}
-
-void Application::AskSaveDisk()
-{
-   static const SDL_DialogFileFilter filters[] = { { "Amiga disk images", "adf" } };
-   SDL_ShowSaveFileDialog(OnSaveDisk, this, window_, filters, 1, df0_path_.empty() ? nullptr : df0_path_.c_str());
-}
-
-void Application::OnSaveWav(void* userdata, const char* const* filelist, int)
-{
-   if (filelist == nullptr || filelist[0] == nullptr)
-      return;
-   Application* app = static_cast<Application*>(userdata);
-   std::string path = filelist[0];
-   if (path.size() < 4 || SDL_strcasecmp(path.c_str() + path.size() - 4, ".wav") != 0)
-      path += ".wav";
-   app->PostAction([app, path]()
+   // Linux : the dialog of the system needs a portal or zenity, and may be shown nowhere without telling it.
+   // Fullscreen : it cannot be used with a game controller
+#ifdef SDL_PLATFORM_LINUX
+   const bool browser = true;
+#else
+   const bool browser = fullscreen_;
+#endif
+   if (browser)
    {
-      app->emu_handler_->RecordSound(path);
-      app->recording_ = true;
-   });
+      file_browser_.Open(title, extension, start, save, std::move(result));
+      return;
+   }
+
+   FileRequest* request = new FileRequest{ this, save, title, extension, "", start, std::move(result), {} };
+   char upper[8] = {};
+   SDL_strlcpy(upper, extension, sizeof(upper));
+   SDL_strupr(upper);
+   request->filter = request->extension + ";" + upper;
+   request->filters[0] = { request->title.c_str(), request->filter.c_str() };
+   request->filters[1] = { "All files", "*" };
+   const char* location = request->start.empty() ? nullptr : request->start.c_str();
+   if (save)
+      SDL_ShowSaveFileDialog(OnFile, request, window_, request->filters, 1, location);
+   else
+      SDL_ShowOpenFileDialog(OnFile, request, window_, request->filters, 2, location, false);
+}
+
+void Application::OnFile(void* userdata, const char* const* filelist, int)
+{
+   std::shared_ptr<FileRequest> request(static_cast<FileRequest*>(userdata));
+   Application* app = request->app;
+   if (filelist == nullptr)
+   {
+      // No dialog on this system
+      fprintf(stderr, "File dialog : %s\n", SDL_GetError());
+      app->PostAction([app, request]()
+      {
+         app->file_browser_.Open(request->title, request->extension, request->start, request->save, request->result);
+      });
+   }
+   else if (filelist[0] != nullptr)
+   {
+      std::string path = filelist[0];
+      const std::string end = "." + request->extension;
+      if (request->save && (path.size() < end.size() || SDL_strcasecmp(path.c_str() + path.size() - end.size(), end.c_str()) != 0))
+         path += end;
+      app->PostAction([request, path]() { request->result(path); });
+   }
 }
 
 void Application::AskInsertDisk()
 {
-   static const SDL_DialogFileFilter filters[] = {
-      { "Amiga disk images", "adf;ADF;ipf;IPF" },
-      { "All files", "*" },
-   };
-   SDL_ShowOpenFileDialog(OnOpenDisk, this, window_, filters, 2, df0_path_.empty() ? nullptr : df0_path_.c_str(), false);
+   AskFile(false, "Insert a disk in df0", "adf", df0_path_, [this](const std::string& path) { InsertDisk(path); });
 }
 
-void Application::OnOpenRom(void* userdata, const char* const* filelist, int)
+void Application::AskSaveDisk()
 {
-   if (filelist == nullptr || filelist[0] == nullptr)
-      return;
-   Application* app = static_cast<Application*>(userdata);
-   const std::string path = filelist[0];
-   app->PostAction([app, path]() { app->config_edit_.rom_path = path; });
+   AskFile(true, "Save the disk of df0", "adf", df0_path_, [this](const std::string& path) { SaveDisk(path); });
 }
 
 void Application::AskRom()
 {
-   static const SDL_DialogFileFilter filters[] = {
-      { "Kickstart ROM", "rom;ROM;bin;BIN" },
-      { "All files", "*" },
-   };
-   SDL_ShowOpenFileDialog(OnOpenRom, this, window_, filters, 2, config_edit_.rom_path.empty() ? nullptr : config_edit_.rom_path.c_str(), false);
+   AskFile(false, "Kickstart ROM", "rom", config_edit_.rom_path, [this](const std::string& path) { config_edit_.rom_path = path; });
 }
 
 // Snapshots
@@ -508,42 +552,31 @@ void Application::LoadSnapshot(const std::string& path)
    });
 }
 
-void Application::OnSaveSnapshot(void* userdata, const char* const* filelist, int)
-{
-   if (filelist == nullptr || filelist[0] == nullptr)
-      return;
-   Application* app = static_cast<Application*>(userdata);
-   std::string path = filelist[0];
-   if (path.size() < 4 || SDL_strcasecmp(path.c_str() + path.size() - 4, ".uss") != 0)
-      path += ".uss";
-   app->PostAction([app, path]() { app->SaveSnapshot(path); });
-}
-
-void Application::OnLoadSnapshot(void* userdata, const char* const* filelist, int)
-{
-   if (filelist == nullptr || filelist[0] == nullptr)
-      return;
-   Application* app = static_cast<Application*>(userdata);
-   const std::string path = filelist[0];
-   app->PostAction([app, path]() { app->LoadSnapshot(path); });
-}
-
 void Application::AskSaveSnapshot()
 {
-   static const SDL_DialogFileFilter filters[] = { { "Snapshots", "uss" } };
-   SDL_ShowSaveFileDialog(OnSaveSnapshot, this, window_, filters, 1, nullptr);
+   AskFile(true, "Save a snapshot", "uss", snapshot_path_, [this](const std::string& path)
+   {
+      snapshot_path_ = path;
+      SaveSnapshot(path);
+   });
 }
 
 void Application::AskLoadSnapshot()
 {
-   static const SDL_DialogFileFilter filters[] = { { "Snapshots", "uss;USS" }, { "All files", "*" } };
-   SDL_ShowOpenFileDialog(OnLoadSnapshot, this, window_, filters, 2, nullptr, false);
+   AskFile(false, "Load a snapshot", "uss", snapshot_path_, [this](const std::string& path)
+   {
+      snapshot_path_ = path;
+      LoadSnapshot(path);
+   });
 }
 
 void Application::AskRecordSound()
 {
-   static const SDL_DialogFileFilter filters[] = { { "WAV", "wav" } };
-   SDL_ShowSaveFileDialog(OnSaveWav, this, window_, filters, 1, nullptr);
+   AskFile(true, "Record the sound", "wav", "", [this](const std::string& path)
+   {
+      emu_handler_->RecordSound(path);
+      recording_ = true;
+   });
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -655,15 +688,27 @@ void Application::ProcessEvent(const SDL_Event& event)
          capture_set_ = capture_action_ = -1;
          break;
       }
+      if (event.key.scancode == SDL_SCANCODE_RETURN && (event.key.mod & SDL_KMOD_ALT))
+      {
+         if (!event.key.repeat)
+            SetFullscreen(!fullscreen_);
+         break;
+      }
+      if (event.key.scancode == SDL_SCANCODE_PAUSE && fullscreen_)
+      {
+         if (!event.key.repeat)
+            ToggleFullscreenMenu();
+         break;
+      }
       // Quick snapshot
       if (event.key.scancode == SDL_SCANCODE_F12)
       {
          if (!event.key.repeat)
          {
             if (event.key.mod & SDL_KMOD_SHIFT)
-               SaveSnapshot(QUICK_SNAPSHOT_FILE);
+               SaveSnapshot(ConfigPath(QUICK_SNAPSHOT_FILE));
             else
-               LoadSnapshot(QUICK_SNAPSHOT_FILE);
+               LoadSnapshot(ConfigPath(QUICK_SNAPSHOT_FILE));
          }
          break;
       }
@@ -677,6 +722,10 @@ void Application::ProcessEvent(const SDL_Event& event)
       break;
    case SDL_EVENT_WINDOW_FOCUS_LOST:
       ReleaseAllKeys();
+      break;
+   case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+      if (event.gbutton.button == SDL_GAMEPAD_BUTTON_BACK && fullscreen_)
+         ToggleFullscreenMenu();
       break;
    case SDL_EVENT_GAMEPAD_ADDED:
       if (gamepad_ == nullptr)
@@ -710,17 +759,37 @@ void Application::DrawFrame()
    if (display_.GetNewFrame(frame_pixels_))
       SDL_UpdateTexture(screen_texture_, nullptr, frame_pixels_.data(), Display::WIDTH * sizeof(unsigned int));
 
+   ImGuiIO& io = ImGui::GetIO();
+   if (IsGamepadForMenu())
+      io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+   else
+      io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
+   // Read from the other end of a living room
+   int window_height = 0;
+   SDL_GetWindowSize(window_, nullptr, &window_height);
+   const float dpi = ImGui::GetStyle().FontScaleDpi;
+   ImGui::GetStyle().FontScaleMain = fullscreen_ ? std::max(1.0f, window_height / (540.0f * dpi)) : 1.0f;
+
    ImGui_ImplSDLRenderer3_NewFrame();
    ImGui_ImplSDL3_NewFrame();
    ImGui::NewFrame();
 
    UpdateJoysticks();
-   DrawMenu();
-   const float status_height = ImGui::GetFrameHeight() + ImGui::GetStyle().WindowPadding.y;
-   DrawScreen(status_height);
-   DrawStatusBar(status_height);
+   if (fullscreen_)
+   {
+      DrawScreen(0);
+      DrawFullscreenMenu();
+   }
+   else
+   {
+      DrawMenu();
+      const float status_height = ImGui::GetFrameHeight() + ImGui::GetStyle().WindowPadding.y;
+      DrawScreen(status_height);
+      DrawStatusBar(status_height);
+   }
    DrawSpeedPopup();
    DrawConfigWindow();
+   file_browser_.Draw();
 
    cpu_window_->Draw();
    memory_window_->Draw();
@@ -730,7 +799,6 @@ void Application::DrawFrame()
    disk_window_->Draw();
 
    ImGui::Render();
-   ImGuiIO& io = ImGui::GetIO();
    SDL_SetRenderScale(renderer_, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
    SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
    SDL_RenderClear(renderer_);
@@ -761,9 +829,9 @@ void Application::DrawMenu()
             AskLoadSnapshot();
          ImGui::Separator();
          if (ImGui::MenuItem("Quick save", "Shift+F12"))
-            SaveSnapshot(QUICK_SNAPSHOT_FILE);
+            SaveSnapshot(ConfigPath(QUICK_SNAPSHOT_FILE));
          if (ImGui::MenuItem("Quick load", "F12"))
-            LoadSnapshot(QUICK_SNAPSHOT_FILE);
+            LoadSnapshot(ConfigPath(QUICK_SNAPSHOT_FILE));
          ImGui::EndMenu();
       }
       if (ImGui::MenuItem("Save config"))
@@ -780,6 +848,8 @@ void Application::DrawMenu()
             AskRecordSound();
          }
       }
+      if (ImGui::MenuItem("Fullscreen", "Alt+Enter"))
+         SetFullscreen(true);
       ImGui::Separator();
       if (ImGui::MenuItem("Quit"))
          quit_ = true;
@@ -837,6 +907,106 @@ void Application::DrawMenu()
    }
 
    ImGui::EndMainMenuBar();
+}
+
+void Application::SetFullscreen(bool fullscreen)
+{
+   fullscreen_ = fullscreen;
+   fullscreen_menu_ = false;
+   ReleaseAllKeys();
+   SDL_SetWindowFullscreen(window_, fullscreen);
+}
+
+void Application::ToggleFullscreenMenu()
+{
+   fullscreen_menu_ = !fullscreen_menu_;
+   ReleaseAllKeys();
+   if (!fullscreen_menu_)
+      return;
+
+   // The other disks of a game are most often in the same folder
+   menu_disks_.clear();
+   std::error_code error;
+   const std::filesystem::path folder = std::filesystem::u8path(df0_path_).parent_path();
+   for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
+   {
+      const std::string path = it->path().u8string();
+      if (path.size() > 4 && SDL_strcasecmp(path.c_str() + path.size() - 4, ".adf") == 0)
+         menu_disks_.push_back(path);
+   }
+   std::sort(menu_disks_.begin(), menu_disks_.end());
+}
+
+void Application::DrawFullscreenMenu()
+{
+   const ImGuiViewport* viewport = ImGui::GetMainViewport();
+   if (SDL_GetTicks() < message_end_)
+      ImGui::GetForegroundDrawList()->AddText(ImVec2(viewport->Pos.x + 20, viewport->Pos.y + 20), IM_COL32_WHITE, message_.c_str());
+   if (!fullscreen_menu_)
+      return;
+
+   const float unit = ImGui::GetFontSize();
+   ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+   ImGui::SetNextWindowSize(ImVec2(unit * 26, 0));
+   if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup))
+      fullscreen_menu_ = false;
+   ImGui::Begin("##fullscreen_menu", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking);
+   if (ImGui::IsWindowAppearing())
+      ImGui::SetWindowFocus();
+
+   const ImVec2 wide(-1, 0);
+   bool close = ImGui::Button("Resume", wide);
+   if (ImGui::IsWindowAppearing())
+      ImGui::SetItemDefaultFocus();
+   if (!menu_disks_.empty())
+   {
+      ImGui::SeparatorText("Disk in df0");
+      const float line = ImGui::GetTextLineHeightWithSpacing();
+      ImGui::BeginChild("disks", ImVec2(0, line * (std::min<size_t>(menu_disks_.size(), 6) + 0.5f)), ImGuiChildFlags_NavFlattened);
+      for (const std::string& path : menu_disks_)
+      {
+         const std::string name = path.substr(path.find_last_of("/\\") + 1);
+         if (ImGui::Selectable(name.c_str(), path == df0_path_))
+         {
+            InsertDisk(path);
+            close = true;
+         }
+      }
+      ImGui::EndChild();
+   }
+   if (ImGui::Button(menu_disks_.empty() ? "Insert a disk..." : "Other disk...", wide))
+   {
+      AskInsertDisk();
+      close = true;
+   }
+   ImGui::Separator();
+   if (ImGui::Button("Save snapshot", wide))
+   {
+      SaveSnapshot(ConfigPath(QUICK_SNAPSHOT_FILE));
+      close = true;
+   }
+   if (ImGui::Button("Load snapshot", wide))
+   {
+      LoadSnapshot(ConfigPath(QUICK_SNAPSHOT_FILE));
+      close = true;
+   }
+   if (ImGui::Button("Reset", wide))
+   {
+      emu_handler_->Reset();
+      close = true;
+   }
+   if (ImGui::Button("Configuration...", wide))
+   {
+      config_edit_ = config_;
+      show_config_ = true;
+      close = true;
+   }
+   if (ImGui::Button("Quit", wide))
+      quit_ = true;
+   ImGui::End();
+   if (close)
+      fullscreen_menu_ = false;
 }
 
 void Application::DrawSpeedPopup()

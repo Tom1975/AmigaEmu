@@ -1,10 +1,10 @@
 name: macOS
 
-# Apart from the CI : GitHub does not always have a macOS machine available, and this must not block a release
+# Apart from the CI : GitHub often has no macOS machine available, the run then fails after a long wait.
+# Only on master and for the releases (which are made without it if it fails), or started by hand from the Actions page
 on:
   push:
-    branches: [develop, master, "ci/**"]
-  pull_request:
+    branches: [master]
   workflow_call:      # By release.yml
   workflow_dispatch:
 

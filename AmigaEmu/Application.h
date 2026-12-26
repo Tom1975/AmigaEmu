@@ -9,6 +9,7 @@
 
 #include "AmigaEmulation.h"
 #include "Display.h"
+#include "FileBrowser.h"
 #include "ToolWindows.h"
 #include "KeyMap.h"
 #include "Configuration.h"
@@ -24,7 +25,8 @@ struct SDL_Gamepad;
 struct LaunchOptions
 {
    bool hide = false;              // No window : run unattended
-   bool run = false;               // Start emulation at once (forced with hide)
+   bool run = false;               // Start emulation at once (forced with hide and fullscreen)
+   bool fullscreen = false;        // Only the screen of the Amiga : started from Steam, a game console...
    std::string rom_path;           // Kickstart image (empty : the one of the configuration)
    std::string df0_path;           // Disk to insert in df0
    unsigned int frames = 0;        // Quit after this number of frames (0 : never)
@@ -62,6 +64,12 @@ private:
    void DrawScreen(float status_height);
    void DrawStatusBar(float status_height);
    void DrawSpeedPopup();
+   // Fullscreen : menu that can be used with a game controller, instead of the menu bar
+   void SetFullscreen(bool fullscreen);
+   void ToggleFullscreenMenu();
+   void DrawFullscreenMenu();
+   // The controller drives the user interface, not the Amiga
+   bool IsGamepadForMenu() const { return fullscreen_ && (fullscreen_menu_ || show_config_ || file_browser_.IsOpen()); }
    void DrawConfigWindow();
    void DrawMachineTab();
    void DrawPortsTab();
@@ -76,6 +84,8 @@ private:
 
    // Configuration
    void SaveConfig();
+   // File of the configuration folder
+   static std::string ConfigPath(const char* file);
    void LoadConfig();
    // The configuration edited becomes the current one : ports at once, machine by a power cycle
    void ApplyConfig(const Configuration& config);
@@ -101,15 +111,15 @@ private:
    void AskLoadSnapshot();
    void ShowDebugger();
 
+   // File dialog : the one of the system, or the one of the emulator
+   struct FileRequest;
+   void AskFile(bool save, const char* title, const char* extension, const std::string& start,
+      std::function<void(const std::string&)> result);
+   static void OnFile(void* userdata, const char* const* filelist, int filter);
+
    // File dialogs answer from any thread : the result is applied by the UI thread
    void PostAction(std::function<void()> action);
    void RunPostedActions();
-   static void OnOpenDisk(void* userdata, const char* const* filelist, int filter);
-   static void OnSaveDisk(void* userdata, const char* const* filelist, int filter);
-   static void OnSaveWav(void* userdata, const char* const* filelist, int filter);
-   static void OnOpenRom(void* userdata, const char* const* filelist, int filter);
-   static void OnSaveSnapshot(void* userdata, const char* const* filelist, int filter);
-   static void OnLoadSnapshot(void* userdata, const char* const* filelist, int filter);
 
    LaunchOptions options_;
    bool quit_;
@@ -148,6 +158,11 @@ private:
    std::vector<KeyMap::ScriptedKey> scripted_keys_;
    size_t next_scripted_key_;
    std::atomic<unsigned char> scripted_joystick_[2] = {};   // Joystick actions of the script
+   bool fullscreen_ = false;
+   bool fullscreen_menu_ = false;
+   FileBrowser file_browser_;
+   std::string snapshot_path_;             // Last one chosen
+   std::vector<std::string> menu_disks_;   // Disk images in the folder of the current one
    bool open_speed_popup_;
    int custom_speed_;
 

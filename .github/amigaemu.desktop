@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=AmigaEmu
+GenericName=Amiga emulator
+GenericName[fr]=Émulateur Amiga
+Comment=Amiga 500 emulator
+Comment[fr]=Émulateur d'Amiga 500
+Exec=amigaemu
+Icon=amigaemu
+Terminal=false
+Categories=Game;Emulator;
+Actions=steam;
+
+[Desktop Action steam]
+Name=Add to Steam
+Name[fr]=Ajouter à Steam
+Exec=amigaemu-steam

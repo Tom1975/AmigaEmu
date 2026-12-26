@@ -42,11 +42,12 @@ Use CMake (3.16 or later) to make it build. The user interface uses SDL3 and Dea
 git submodules, nothing to install.
 
 Every push on `develop` or `master` and every pull request is built and tested by GitHub Actions
-(`.github/workflows/ci.yml`) : Windows, Linux, macOS, and the tests under AddressSanitizer / UBSan. The
-packages can be downloaded from the page of each run. macOS has its own workflow (`macos.yml`).
+(`.github/workflows/ci.yml`) : Windows, Linux, and the tests under AddressSanitizer / UBSan. The packages
+can be downloaded from the page of each run. macOS has its own workflow (`macos.yml`), only run on `master`, for the
+releases, or by hand (Actions > macOS > Run workflow) : GitHub often has no machine available for it.
 
 A tag pushed on `master` runs the same checks, then publishes a
-[release](https://github.com/Tom1975/AmigaEmu/releases) with the Windows and Linux packages, and the macOS one if it could be built
+[release](https://github.com/Tom1975/AmigaEmu/releases) with the Windows (installer, zip) and Linux (`.deb`, `.tar.gz`) packages, and the macOS one if it could be built
 (`.github/workflows/release.yml`) :
 
 ```
@@ -99,10 +100,17 @@ ctest --test-dir build --output-on-failure
 
 # How to run
 
-Packages of the [releases](https://github.com/Tom1975/AmigaEmu/releases) : extract, then run `AmigaEmu` from its
-folder. A Kickstart ROM is needed (not provided).
+Packages of the [releases](https://github.com/Tom1975/AmigaEmu/releases). A Kickstart ROM is needed (not provided).
 
-* Windows : 64 bits.
+To install it, with a menu entry :
+
+* Windows : `AmigaEmu-<version>-windows-x64-setup.exe`, for the current user (no administrator rights) or for everybody.
+  It is not signed : if SmartScreen blocks it, "More info", then "Run anyway".
+* Debian 12, Ubuntu 22.04 or later : `sudo apt install ./AmigaEmu-<version>-linux-x64.deb`, then `amigaemu`.
+
+Without installation (`.zip`, `.tar.gz`) : extract, then run `AmigaEmu` from its folder.
+
+* Windows : 64 bits, Windows 10 or later.
 * Linux : x86-64, glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36...).
 * macOS : Apple Silicon, macOS 11 or later. The executable is not notarized : if macOS blocks it, run
   `xattr -dr com.apple.quarantine .` in its folder.
@@ -112,9 +120,31 @@ Launch it. Open "Debug" menu, start "run" on the CPU window.
 The debug windows (CPU, memory, copper, exec, bitplanes, disk drives) are refreshed when the emulation
 stops, when they are opened, or with their "Refresh" button. Their layout is kept in `config/imgui.ini`.
 
+## Steam, gamescope (Debian package)
+
+The Debian package can add the emulator to the Steam library, for a PC under the TV with Steam in gamescope :
+
+1. Start AmigaEmu once on the desktop, and choose the Kickstart in "General > Configuration...".
+2. With Steam running, add the emulator, or each game with its own disk :
+
+```
+amigaemu-steam
+amigaemu-steam "/games/Turrican.adf" "Turrican"
+```
+
+"Add to Steam" in the menu of the AmigaEmu icon does the same as the first one. To remove a game : from its page in
+Steam. No Steam file is modified by hand, Steam is asked to add it as on SteamOS.
+
+Games started this way use `--fullscreen` : only the screen of the Amiga, without menus, and the game controller is the
+joystick of port 2 (along with its keys). Back / View on the controller, or the Pause key, opens a menu : other disks of
+the same folder, snapshot, reset, configuration, quit. Alt+Enter goes back to the window.
+
 ## Configuration
 
 "General > Configuration..." : saved in `config/config.ini` (in the current directory).
+
+When the emulator is installed, all the files of `config/` are in `%APPDATA%\AmigaEmu` (Windows) or
+`~/.local/share/AmigaEmu` (Linux) instead. They are kept when it is uninstalled.
 
 * **Machine** : model (Amiga 500, OCS, PAL : the only one emulated for now), Kickstart ROM (its version and
   checksum are shown ; 256 or 512 KB, not the encrypted Amiga Forever images), slow RAM at `$C00000` (none,
@@ -147,6 +177,7 @@ Command line options :
 | `--rom <file>` | Kickstart image (default : the configuration, `Kickstart 1.2.rom` in the current directory) |
 | `--df0 <file>` | ADF to insert in df0 |
 | `--run` | Start emulation at once, without the debugger |
+| `--fullscreen` | Only the screen of the Amiga, for Steam or a game controller (see above). Implies `--run` |
 | `--hide` | No window at all (no display server needed). Implies `--run` |
 | `--frames <n>` | Quit after `n` emulated frames |
 | `--screenshot <file.png>` | Save frame `n` (needs `--frames`), 738 x 570 : what a monitor shows |
@@ -167,6 +198,9 @@ AmigaEmu --hide --rom kick12.rom --df0 disk.adf --frames 300 --screenshot out.pn
 ```
 
 Drag'n'drop a disk image on the window to insert it in df0.
+
+On Linux and in fullscreen, files are chosen in a window of the emulator itself : it needs nothing from the system, and
+works with a game controller. It opens in the folder of the last disk used.
 
 The speed is set in the "Speed" menu, and the status bar shows the speed really reached. The pitch of the
 sound follows the speed, like a tape.
