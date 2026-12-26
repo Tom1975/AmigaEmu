@@ -249,6 +249,20 @@ void AmigaEmulation::SaveSnapshot(const std::string& path, SnapshotDone done)
    });
 }
 
+void AmigaEmulation::SaveDisk(const std::string& path, SnapshotDone done)
+{
+   PushAction([this, path, done]()
+   {
+      std::string error;
+      Disk* disk = motherboard_->GetDiskController()->GetDiskDrive(0)->GetDisk();
+      if (disk == nullptr)
+         error = "no disk in df0";
+      else
+         disk->SaveFile(path, error);
+      done(error);
+   });
+}
+
 void AmigaEmulation::LoadSnapshot(const std::string& path, SnapshotDone done)
 {
    PushAction([this, path, done]()

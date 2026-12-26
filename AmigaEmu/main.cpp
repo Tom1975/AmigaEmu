@@ -33,6 +33,7 @@ namespace
          "  --dump               Print the CPU state when the frame limit is reached.\n"
          "  --snapshot <file>    Load a snapshot at start. Same Kickstart as when it was saved.\n"
          "  --save-snapshot <file>  Save a snapshot when the frame limit is reached.\n"
+         "  --save-df0 <file>    Save the disk of df0, with what was written on it, when the frame limit is reached (ADF).\n"
          "  --shots <n,...>      Also save frames n,... to <screenshot>_<n>.png (needs --screenshot).\n",
          program);
    }
@@ -120,6 +121,10 @@ int main(int argc, char* argv[])
       else if (arg == "save-snapshot")
       {
          if (!next_value(options.save_snapshot)) return 1;
+      }
+      else if (arg == "save-df0")
+      {
+         if (!next_value(options.save_df0)) return 1;
       }
       else if (arg == "keys")
       {

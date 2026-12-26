@@ -36,8 +36,11 @@ public:
       return motor_;
    };
 
+   Disk* GetDisk() { return disk_inserted_; }
    bool IsDiskOn() { return disk_inserted_ != nullptr; }
 
+   // The head can go a few cylinders after the 80 of a standard disk
+   static constexpr int LAST_CYLINDER = 83;
    void Step();
    void SetDIR(bool set);
    void SetSIDE(bool set);
@@ -59,6 +62,13 @@ public:
    char GetTrack() { return track_; }
    size_t GetHeadPosition() { return head_; }
 private: 
+   // Track under the head, nullptr if there is nothing : no disk, side or cylinder not in the image
+   Track* CurrentTrack();
+   // Length of a turn, also where nothing is recorded
+   size_t TurnSize();
+   // The disk turns by one bit
+   void NextBit();
+
    ILogger* logger_;
    CIA8520* cia_;
    DriveSound* sound_ = nullptr;

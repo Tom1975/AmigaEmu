@@ -32,6 +32,7 @@ struct LaunchOptions
    int speed = -1;                 // Speed in %, 0 : as fast as possible, -1 : last one used (100 % with hide)
    std::string load_snapshot;      // Snapshot loaded at start
    std::string save_snapshot;      // Snapshot saved when quitting on frame limit
+   std::string save_df0;           // Disk of df0 saved to this ADF when quitting on frame limit
    std::string wav_path;           // Record the sound to this file
    std::string keys;               // Scripted key presses, see KeyMap::ParseScript
    std::vector<unsigned int> shots; // Frames saved as <screenshot>_<frame>.png
@@ -88,6 +89,8 @@ private:
    // Actions
    void InsertDisk(const std::string& path);
    void EjectDisk();
+   void SaveDisk(const std::string& path);
+   void AskSaveDisk();
    void SetSpeed(int percent);
    void AskInsertDisk();
    void AskRecordSound();
@@ -102,6 +105,7 @@ private:
    void PostAction(std::function<void()> action);
    void RunPostedActions();
    static void OnOpenDisk(void* userdata, const char* const* filelist, int filter);
+   static void OnSaveDisk(void* userdata, const char* const* filelist, int filter);
    static void OnSaveWav(void* userdata, const char* const* filelist, int filter);
    static void OnOpenRom(void* userdata, const char* const* filelist, int filter);
    static void OnSaveSnapshot(void* userdata, const char* const* filelist, int filter);
@@ -111,6 +115,7 @@ private:
    bool quit_;
    int exit_code_ = 0;
    bool snapshot_requested_ = false;   // --save-snapshot : being written
+   bool disk_requested_ = false;       // --save-df0 : being written
    std::string message_;               // In the status bar, until message_end_ (SDL ticks)
    unsigned long long message_end_ = 0;
 
