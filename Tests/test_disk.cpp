@@ -2,6 +2,7 @@
 // Decodes the generated bitstream the same way trackdisk.device does, and checks
 // every AmigaDOS sector field (sync, info, checksums, data).
 
+#include <algorithm>
 #include <cstdint>
 #include <vector>
 
@@ -223,4 +224,91 @@ TEST(Disk, DmaWriteThenRead)
       const unsigned short w = static_cast<unsigned short>((ram[DEST + i * 2] << 8) | ram[DEST + i * 2 + 1]);
       EXPECT_EQ(w, static_cast<unsigned short>(0x1234 + (i + 9) * 0x0101)) << i;
    }
+}
+
+namespace
+{
+   std::vector<unsigned char> PatternAdf(size_t size = kAdfSize)
+   {
+      std::vector<unsigned char> adf(size);
+      for (size_t i = 0; i < adf.size(); i++)
+         adf[i] = PatternByte(i);
+      return adf;
+   }
+
+   // Bits of a track, from any position, as the DMA would write them
+   void CopyBits(Track& to, size_t to_pos, const Track& from, size_t from_pos, size_t count)
+   {
+      for (size_t i = 0; i < count; i++)
+         to.bitstream_[(to_pos + i) % to.size_] = from.bitstream_[(from_pos + i) % from.size_];
+   }
+}
+
+// The ADF made from the tracks is the one that was loaded
+TEST(Disk, SaveADF)
+{
+   const std::vector<unsigned char> adf = PatternAdf();
+   Disk disk;
+   ASSERT_TRUE(disk.LoadADF(const_cast<unsigned char*>(adf.data()), adf.size()));
+   std::vector<unsigned char> saved;
+   std::string error;
+   ASSERT_TRUE(disk.SaveADF(saved, error)) << error;
+   EXPECT_TRUE(saved == adf);
+}
+
+// Single sided image : one track per cylinder in the file
+TEST(Disk, SaveADFSingleSided)
+{
+   std::vector<unsigned char> adf = PatternAdf(kAdfSize / 2);
+   Disk disk;
+   ASSERT_TRUE(disk.LoadADF(adf.data(), adf.size()));
+   ASSERT_EQ(disk.nb_sides_, 1u);
+   std::vector<unsigned char> saved;
+   std::string error;
+   ASSERT_TRUE(disk.SaveADF(saved, error)) << error;
+   EXPECT_TRUE(saved == adf);
+}
+
+// A track written by the Amiga starts anywhere : its sectors go around the end of the bitstream
+TEST(Disk, SaveADFWrittenTrack)
+{
+   std::vector<unsigned char> adf = PatternAdf();
+   Disk disk, other;
+   ASSERT_TRUE(disk.LoadADF(adf.data(), adf.size()));
+   std::vector<unsigned char> changed(adf.size(), 0x5A);
+   ASSERT_TRUE(other.LoadADF(changed.data(), changed.size()));
+   CopyBits(disk.side_[1].track_[40], 100003, other.side_[1].track_[40], 0, 11 * 1088 * 8);
+
+   std::vector<unsigned char> saved;
+   std::string error;
+   ASSERT_TRUE(disk.SaveADF(saved, error)) << error;
+   std::fill(adf.begin() + 81 * 11 * 512, adf.begin() + 82 * 11 * 512, 0x5A);
+   EXPECT_TRUE(saved == adf);
+}
+
+// What is not in the AmigaDOS format cannot be in an ADF : nothing is saved
+TEST(Disk, SaveADFUnreadableSector)
+{
+   std::vector<unsigned char> adf = PatternAdf();
+   Disk disk;
+   ASSERT_TRUE(disk.LoadADF(adf.data(), adf.size()));
+   Track& track = disk.side_[0].track_[3];
+   track.bitstream_[5000] ^= 1;
+   track.bitstream_[5001] ^= 1;
+   std::vector<unsigned char> saved;
+   std::string error;
+   EXPECT_FALSE(disk.SaveADF(saved, error));
+   EXPECT_TRUE(saved.empty());
+   EXPECT_NE(error.find("cylinder 3"), std::string::npos) << error;
+}
+
+// Neither an empty file nor a high density disk
+TEST(Disk, LoadADFWrongSize)
+{
+   std::vector<unsigned char> adf = PatternAdf();
+   Disk disk;
+   EXPECT_FALSE(disk.LoadADF(adf.data(), 0));
+   EXPECT_FALSE(disk.LoadADF(adf.data(), 1000));
+   adf.resize(kAdfSize * 2);
+   EXPECT_FALSE(disk.LoadADF(adf.data(), adf.size()));
 }

@@ -74,6 +74,9 @@ public:
    void SaveSnapshot(const std::string& path, SnapshotDone done);
    void LoadSnapshot(const std::string& path, SnapshotDone done);
 
+   // Write the disk of df0, with what the Amiga wrote on it, to an ADF file. done : as for the snapshots
+   void SaveDisk(const std::string& path, SnapshotDone done);
+
    // Record the sound to a WAV file. An empty path stops the record
    void RecordSound(const std::string& path);
 protected:

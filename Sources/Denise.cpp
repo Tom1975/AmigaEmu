@@ -16,7 +16,7 @@ namespace
 }
 
 Denise::Denise() : frame_(nullptr), hpos_counter_(0), lores_h_(0), ham_color_(0), in_vertical_window_(false),
-   diwstrt_(nullptr), diwstop_(nullptr), bitplanes_(nullptr), current_line_(0), motherboard_(nullptr),
+   clxcon_(0), clxdat_(0), diwstrt_(nullptr), diwstop_(nullptr), bitplanes_(nullptr), current_line_(0), motherboard_(nullptr),
    nb_bitplanes_(0), bplxdat_{}, display_{}, used_display_{}
 {
    Reset();
@@ -41,6 +41,8 @@ void Denise::Reset()
    lores_h_ = 0;
    ham_color_ = 0;
    current_line_ = 0;
+   clxcon_ = 0;
+   clxdat_ = 0;
    memset(display_, 0, sizeof(display_));
    memset(used_display_, 0, sizeof(used_display_));
    for (size_t i = 0; i < 8; i++)
@@ -110,10 +112,10 @@ unsigned int Denise::ToRGB(unsigned short col)
 
 ////////////////////////////////
 // Sprites : one lowres position. All the active sprites shift ; the one in front (lowest number) gives the color
-unsigned char Denise::SpritePixel(int h, int& pair)
+unsigned char Denise::SpritePixel(int h, int& pair, unsigned char& opaque)
 {
    unsigned char bits[8];
-   bool any = false;
+   opaque = 0;
    for (int i = 0; i < 8; i++)
    {
       Sprite& sprite = sprites_[i];
@@ -130,10 +132,11 @@ unsigned char Denise::SpritePixel(int h, int& pair)
          sprite.shift_a_ <<= 1;
          sprite.shift_b_ <<= 1;
          sprite.shift_count_--;
-         any |= bits[i] != 0;
+         if (bits[i] != 0)
+            opaque |= 1 << i;
       }
    }
-   if (!any)
+   if (opaque == 0)
       return 0;
 
    for (int p = 0; p < 4; p++)
@@ -157,6 +160,54 @@ unsigned char Denise::SpritePixel(int h, int& pair)
       }
    }
    return 0;
+}
+
+////////////////////////////////
+// Collisions. The gates are on the outputs of the shifters (bitplane bus and sprite bus), before the priority logic
+// and the color registers : what is hidden collides too. For each pixel, a first row of NAND gates decodes the lines
+// of the two buses with those of CLXCON, a second row sets the latches of CLXDAT. A latch stays set until the read
+void Denise::Collide(unsigned char raw, unsigned char opaque)
+{
+   // One comparator per plane : the line of the plane against its MVBP (bits 0-5). ENBP (bits 6-11) at 0 forces its
+   // output to "equal", so with no plane enabled nothing can prevent the match.
+   // Playfield 1 is the odd planes, playfield 2 the even ones, in single playfield too
+   const unsigned char different = static_cast<unsigned char>((raw ^ clxcon_) & (clxcon_ >> 6) & 0x3F);
+   const bool pf2 = (different & 0x2A) == 0;
+   const bool pf1 = (different & 0x15) == 0;
+   if (pf1 && pf2)
+      clxdat_ |= 0x0001;
+
+   if (opaque == 0)
+      return;
+
+   // The two bits of a sprite are ORed (0 : transparent), then the two sprites of a pair. An AND with ENSP (bits 12-15)
+   // cuts the odd one, so the two sprites of a pair give one line and cannot collide with each other
+   unsigned int pairs = 0;
+   for (int p = 0; p < 4; p++)
+   {
+      const unsigned int used = (clxcon_ & (0x1000 << p)) ? 3 : 1;
+      if ((opaque >> (p * 2)) & used)
+         pairs |= 1 << p;
+   }
+
+   // Not in the manual, but measured on real machines (vAmiga and WinUAE do the same) : without DBLPF, the sprites
+   // collide with playfield 1 only where playfield 2 matches. The gates that do it are not documented
+   const bool dual = (bitplanes_->bplcon0_ & 0x400) != 0;
+   if (pf1 && (pf2 || dual))
+      clxdat_ |= pairs << 1;
+   if (pf2)
+      clxdat_ |= pairs << 5;
+
+   // Bits 9-14 : 0-1, 0-2, 0-3, 1-2, 1-3, 2-3
+   unsigned short bit = 0x0200;
+   for (int a = 0; a < 3; a++)
+   {
+      for (int b = a + 1; b < 4; b++, bit <<= 1)
+      {
+         if (((pairs >> a) & 1) && ((pairs >> b) & 1))
+            clxdat_ |= bit;
+      }
+   }
 }
 
 ////////////////////////////////
@@ -267,7 +318,8 @@ void Denise::GetRGB(unsigned int * display)
       if (nb_color_changes_ > 0)
          ApplyColorChanges(h + i);
       int pair = 0;
-      unsigned char sprite = SpritePixel(h + i, pair);
+      unsigned char opaque = 0;
+      unsigned char sprite = SpritePixel(h + i, pair, opaque);
       const bool visible = in_vertical_window_ && h + i >= hstart && h + i < hstop;
       if (!visible)
          sprite = 0;
@@ -278,6 +330,9 @@ void Denise::GetRGB(unsigned int * display)
             | (delay_line_[(pos - delay_2) & DELAY_MASK] & 0x2A);
          if (!visible)
             raw = 0;
+         else if (k == 0)
+            Collide(raw, opaque);      // Clocked by the lowres pixels (7 MHz), in high resolution too. Not out of the
+                                       // display window, whose comparators cut the planes and the sprites
          display[i * 2 + k] = PixelColor(raw, sprite, pair);
       }
    }
@@ -486,4 +541,8 @@ void Denise::SyncState(StateArchive& archive)
    }
    for (Sprite& s : sprites_)
       archive.Sync(s.ptr_, s.svpos_, s.shpos_, s.evpos_, s.attached_, s.datA_, s.datB_, s.armed_, s.shift_a_, s.shift_b_, s.shift_count_, s.dma_state_);
+   if (archive.GetVersion() >= 3)
+      archive.Sync(clxcon_, clxdat_);
+   else
+      clxcon_ = clxdat_ = 0;
 }

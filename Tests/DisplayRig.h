@@ -185,6 +185,7 @@ namespace display_test
       }
 
       CaptureFrame& Capture() { return frame_; }
+      TestEngineCpu& Engine() { return engine_; }
 
    private:
       TestEngineCpu engine_;

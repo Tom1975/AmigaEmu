@@ -123,6 +123,27 @@ int Application::Run(const LaunchOptions& options)
             }
             continue;
          }
+         // Same for the disk
+         if (!options_.save_df0.empty())
+         {
+            if (!disk_requested_)
+            {
+               disk_requested_ = true;
+               emu_handler_->SaveDisk(options_.save_df0, [this](const std::string& error)
+               {
+                  PostAction([this, error]()
+                  {
+                     if (!error.empty())
+                     {
+                        fprintf(stderr, "Cannot save the disk : %s\n", error.c_str());
+                        exit_code_ = 1;
+                     }
+                     options_.save_df0.clear();
+                  });
+               });
+            }
+            continue;
+         }
          if (!options_.screenshot_path.empty() && !display_.SaveLastFrame(options_.screenshot_path))
             fprintf(stderr, "Cannot save screenshot : %s (%s)\n", options_.screenshot_path.c_str(), SDL_GetError());
          printf("Frame limit reached (%u frames)\n", options_.frames);
@@ -372,6 +393,18 @@ void Application::EjectDisk()
    emu_handler_->GetMotherboard()->GetDiskController()->GetDiskDrive(0)->Eject();
 }
 
+void Application::SaveDisk(const std::string& path)
+{
+   emu_handler_->SaveDisk(path, [this](const std::string& error)
+   {
+      PostAction([this, error]()
+      {
+         message_ = error.empty() ? "Disk saved" : "Disk not saved : " + error;
+         message_end_ = SDL_GetTicks() + (error.empty() ? 3000 : 10000);
+      });
+   });
+}
+
 void Application::SetSpeed(int percent)
 {
    if (percent != SpeedControl::UNLIMITED)
@@ -469,6 +502,11 @@ void Application::OnFile(void* userdata, const char* const* filelist, int)
 void Application::AskInsertDisk()
 {
    AskFile(false, "Insert a disk in df0", "adf", df0_path_, [this](const std::string& path) { InsertDisk(path); });
+}
+
+void Application::AskSaveDisk()
+{
+   AskFile(true, "Save the disk of df0", "adf", df0_path_, [this](const std::string& path) { SaveDisk(path); });
 }
 
 void Application::AskRom()
@@ -824,6 +862,8 @@ void Application::DrawMenu()
       {
          if (ImGui::MenuItem("Insert disk..."))
             AskInsertDisk();
+         if (ImGui::MenuItem("Save disk as..."))
+            AskSaveDisk();
          if (ImGui::MenuItem("Eject disk"))
             EjectDisk();
          ImGui::EndMenu();

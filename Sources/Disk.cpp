@@ -1,6 +1,7 @@
 #include "Disk.h"
 #include "StateArchive.h"
 
+#include <filesystem>
 #include <vector>
 
 #define LOG(fmt, ...) if (logger_)logger_->Log(ILogger::Severity::SEV_DEBUG, fmt, ##__VA_ARGS__);
@@ -44,6 +45,8 @@ void Side::Clear()
       track_[i].Clear();
    }
    delete[]track_;
+   track_ = nullptr;
+   nb_tracks_ = 0;
 }
 
 
@@ -94,6 +97,7 @@ bool Disk::LoadFile(std::string filepath)
          // Handle buffer
          LoadOk = LoadADF(filebuffer, size);
       }
+      delete[] filebuffer;
 
       fclose(f);
    }
@@ -234,7 +238,7 @@ template<typename T> int Disk::AddOddEven(unsigned char* track, unsigned int ind
 
 size_t Disk::AddCylinderFromSectorList(Track* track, unsigned char track_number, size_t nb_sectors, size_t index, unsigned char* buffer_in, size_t buffer_size)
 {
-   track->size_ = 0x19000;
+   track->size_ = Track::DEFAULT_SIZE;
    track->bitstream_ = new unsigned char[track->size_];
 
    // Fill track with GAP
@@ -251,7 +255,7 @@ size_t Disk::AddCylinderFromSectorList(Track* track, unsigned char track_number,
  
    // add sectors
    int stream_index = 0;
-   size_t stream_in = track_number * 11 * 512;
+   size_t stream_in = index;
    for (size_t s = 0; s < nb_sectors; s++)
    {
       // SYNC bits : 0xAAAAAAAA (0x2AAA first if the previous bit is a 1, to keep a valid MFM clock)
@@ -365,6 +369,10 @@ bool Disk::LoadADF(unsigned char* buffer, size_t size)
       nb_cylinders = nb_tracks / 2;
    }
 
+   // Nothing in the file, or a high density disk
+   if (nb_cylinders == 0 || nb_cylinders > 84)
+      return false;
+
    // Create structure.
    ClearStructure();
 
@@ -380,7 +388,9 @@ bool Disk::LoadADF(unsigned char* buffer, size_t size)
       for (size_t s = 0; s < nb_sides_; s++)
       {
          LOG("DISK Side %i, cylinder %i, ", s, c);
-         index = AddCylinderFromSectorList(&side_[s].track_[c], static_cast<unsigned char>(c*2+s), nb_sectors, index, buffer, size);
+         // The sectors always count 2 tracks per cylinder, the file only has the sides of the disk
+         AddCylinderFromSectorList(&side_[s].track_[c], static_cast<unsigned char>(c*2+s), nb_sectors, index, buffer, size);
+         index += nb_sectors * 512;
 
          /*char buffer[64] = {0};
          int cnt = 0;
@@ -399,6 +409,118 @@ bool Disk::LoadADF(unsigned char* buffer, size_t size)
    }
 
 
+   return true;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// MFM tracks to ADF
+namespace
+{
+   const size_t SECTORS = 11;
+   const size_t SECTOR_SIZE = 512;
+
+   uint32_t MfmLong(const Track& track, size_t pos)
+   {
+      uint32_t value = 0;
+      for (size_t i = 0; i < 32; i++)
+         value = (value << 1) | (track.bitstream_[(pos + i) % track.size_] & 1);
+      return value;
+   }
+
+   // Odd bits first, then even bits
+   uint32_t DecodedLong(const Track& track, size_t odd_pos, size_t even_pos)
+   {
+      return ((MfmLong(track, odd_pos) & 0x55555555) << 1) | (MfmLong(track, even_pos) & 0x55555555);
+   }
+
+   uint32_t MfmChecksum(const Track& track, size_t pos, size_t nb_longs)
+   {
+      uint32_t checksum = 0;
+      for (size_t i = 0; i < nb_longs; i++)
+         checksum ^= MfmLong(track, pos + i * 32);
+      return checksum & 0x55555555;
+   }
+}
+
+bool Disk::ReadSectors(const Track& track, unsigned int track_number, unsigned char* sectors)
+{
+   unsigned int found = 0;
+   if (track.size_ == 0)
+      return false;
+
+   // The track is a loop : a sector can go over its end
+   uint32_t shift = MfmLong(track, 0);
+   for (size_t pos = 32; pos < track.size_ + 32; pos++)
+   {
+      if (shift == 0x44894489)
+      {
+         // Info, label (4 longs), header checksum, data checksum, data
+         const uint32_t info = DecodedLong(track, pos, pos + 32);
+         const unsigned int sector = (info >> 8) & 0xFF;
+         const size_t data = pos + 14 * 32;
+         if ((info >> 24) == 0xFF && ((info >> 16) & 0xFF) == track_number && sector < SECTORS
+            && DecodedLong(track, pos + 10 * 32, pos + 11 * 32) == MfmChecksum(track, pos, 10)
+            && DecodedLong(track, pos + 12 * 32, pos + 13 * 32) == MfmChecksum(track, data, 256))
+         {
+            for (size_t i = 0; i < SECTOR_SIZE / 4; i++)
+            {
+               const uint32_t value = DecodedLong(track, data + i * 32, data + (SECTOR_SIZE / 4 + i) * 32);
+               for (size_t b = 0; b < 4; b++)
+                  sectors[sector * SECTOR_SIZE + i * 4 + b] = static_cast<unsigned char>(value >> (24 - b * 8));
+            }
+            found |= 1u << sector;
+         }
+      }
+      shift = (shift << 1) | (track.bitstream_[pos % track.size_] & 1);
+   }
+   return found == (1u << SECTORS) - 1;
+}
+
+bool Disk::SaveADF(std::vector<unsigned char>& adf, std::string& error)
+{
+   const size_t track_size = SECTORS * SECTOR_SIZE;
+   std::vector<unsigned char> data(side_[0].nb_tracks_ * nb_sides_ * track_size);
+   adf.clear();
+   for (size_t c = 0; c < side_[0].nb_tracks_; c++)
+   {
+      for (size_t s = 0; s < nb_sides_; s++)
+      {
+         // Number in the sectors : 2 per cylinder, even for a single sided disk
+         if (!ReadSectors(side_[s].track_[c], static_cast<unsigned int>(c * 2 + s), &data[(c * nb_sides_ + s) * track_size]))
+         {
+            error = "cylinder " + std::to_string(c) + ", side " + std::to_string(s) + " is not in the AmigaDOS format";
+            return false;
+         }
+      }
+   }
+   adf.swap(data);
+   return true;
+}
+
+bool Disk::SaveFile(const std::string& filepath, std::string& error)
+{
+   std::vector<unsigned char> adf;
+   if (!SaveADF(adf, error))
+      return false;
+
+   const std::string temporary = filepath + ".tmp";
+   FILE* f = fopen(temporary.c_str(), "wb");
+   if (f == nullptr)
+   {
+      error = "cannot write " + temporary;
+      return false;
+   }
+   bool ok = fwrite(adf.data(), adf.size(), 1, f) == 1;
+   ok = (fclose(f) == 0) && ok;
+   std::error_code code;
+   if (ok)
+      std::filesystem::rename(temporary, filepath, code);
+   if (!ok || code)
+   {
+      error = "cannot write " + filepath;
+      std::filesystem::remove(temporary, code);
+      return false;
+   }
    return true;
 }
 
