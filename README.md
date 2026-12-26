@@ -10,25 +10,31 @@ It's main goal is to be a *hobby* project : If you are looking for a precise / c
 Also, I plan to write everything from scratch : No use of existing emulator or code. This is to be sure to understand how everything is working. 
 
 What's currently included : 
-- All 68000 instructions, with their timings
+- All 68000 instructions, with their timings, and the address error exception
+- Copper
+- Blitter : copy, area fill and line modes
+- Bitplanes : low and high resolution, HAM, extra half-brite, dual playfield, fine scrolling
+- Sprites, with attached sprites and priorities (no collisions yet)
 - Sound : the 4 voices of Paula, analog filters of the A500, WAV record
+- CIA8520 : timers, time of day clock, ports, serial line of the keyboard
+- Keyboard, mouse and joysticks (keys of the PC, or a game controller)
+- Disk : read and write in df0, ADF files only. What is written stays in memory (and in the snapshots) : the ADF file
+  is not changed
 - Noises of the disk drive (motor, head, disk inserted / ejected), from recordings of real drives
+- 512 KB of chip RAM, up to 1.5 MB of slow RAM
 - Snapshots of the whole machine
 - Emulation speed : same as a real Amiga, or from 25 % to the maximum
-- Blitter functions (except filling operation)
-- Copper
-- Disk support (only ADF files)
-- Bitplanes
-- CIA8520
-- DMA (disk, bitplanes, blitter)
-- Hack to display some sprites
-- Some debug tools (stop/step, memory display, bitmaps, disk status..)
+- Some debug tools (stop/step, breakpoints, memory display, copper, bitplanes, disk status..)
 
 What's missing
-- 68000 : address error, bus error, trace
-- Complete Sprite display 
-- Mouse and keyboard
+- 68000 : bus error, trace
+- Sprite collisions (CLXCON, CLXDAT)
+- Drives df1 to df3
+- Saving what was written on a disk to its ADF file
 - IPF, DMS, HFE, and other disk formats
+- Fast RAM
+- Serial and parallel ports
+- Analog inputs of the controller ports (paddles)
 - Enhanced debug tools
 - ... and lots of other stuff !
 
