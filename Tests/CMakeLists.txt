@@ -32,6 +32,7 @@ set(SRCS
 	test_cia.cpp
 	test_keyboard.cpp
 	test_sprites.cpp
+	test_collisions.cpp
 	test_playfield.cpp
 	test_snapshot.cpp
 	test_speed.cpp
