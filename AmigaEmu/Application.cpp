@@ -103,6 +103,27 @@ int Application::Run(const LaunchOptions& options)
             }
             continue;
          }
+         // Same for the disk
+         if (!options_.save_df0.empty())
+         {
+            if (!disk_requested_)
+            {
+               disk_requested_ = true;
+               emu_handler_->SaveDisk(options_.save_df0, [this](const std::string& error)
+               {
+                  PostAction([this, error]()
+                  {
+                     if (!error.empty())
+                     {
+                        fprintf(stderr, "Cannot save the disk : %s\n", error.c_str());
+                        exit_code_ = 1;
+                     }
+                     options_.save_df0.clear();
+                  });
+               });
+            }
+            continue;
+         }
          if (!options_.screenshot_path.empty() && !display_.SaveLastFrame(options_.screenshot_path))
             fprintf(stderr, "Cannot save screenshot : %s (%s)\n", options_.screenshot_path.c_str(), SDL_GetError());
          printf("Frame limit reached (%u frames)\n", options_.frames);
@@ -338,6 +359,18 @@ void Application::EjectDisk()
    emu_handler_->GetMotherboard()->GetDiskController()->GetDiskDrive(0)->Eject();
 }
 
+void Application::SaveDisk(const std::string& path)
+{
+   emu_handler_->SaveDisk(path, [this](const std::string& error)
+   {
+      PostAction([this, error]()
+      {
+         message_ = error.empty() ? "Disk saved" : "Disk not saved : " + error;
+         message_end_ = SDL_GetTicks() + (error.empty() ? 3000 : 10000);
+      });
+   });
+}
+
 void Application::SetSpeed(int percent)
 {
    if (percent != SpeedControl::UNLIMITED)
@@ -376,6 +409,23 @@ void Application::OnOpenDisk(void* userdata, const char* const* filelist, int)
    Application* app = static_cast<Application*>(userdata);
    const std::string path = filelist[0];
    app->PostAction([app, path]() { app->InsertDisk(path); });
+}
+
+void Application::OnSaveDisk(void* userdata, const char* const* filelist, int)
+{
+   if (filelist == nullptr || filelist[0] == nullptr)
+      return;
+   Application* app = static_cast<Application*>(userdata);
+   std::string path = filelist[0];
+   if (path.size() < 4 || SDL_strcasecmp(path.c_str() + path.size() - 4, ".adf") != 0)
+      path += ".adf";
+   app->PostAction([app, path]() { app->SaveDisk(path); });
+}
+
+void Application::AskSaveDisk()
+{
+   static const SDL_DialogFileFilter filters[] = { { "Amiga disk images", "adf" } };
+   SDL_ShowSaveFileDialog(OnSaveDisk, this, window_, filters, 1, df0_path_.empty() ? nullptr : df0_path_.c_str());
 }
 
 void Application::OnSaveWav(void* userdata, const char* const* filelist, int)
@@ -742,6 +792,8 @@ void Application::DrawMenu()
       {
          if (ImGui::MenuItem("Insert disk..."))
             AskInsertDisk();
+         if (ImGui::MenuItem("Save disk as..."))
+            AskSaveDisk();
          if (ImGui::MenuItem("Eject disk"))
             EjectDisk();
          ImGui::EndMenu();

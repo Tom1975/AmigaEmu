@@ -62,19 +62,44 @@ void DiskDrive::Step()
 {
    if (sound_ != nullptr)
       sound_->Step();
+   // The line is released by a step only if there is a disk
    if (disk_inserted_ != nullptr)
-   {
       chng_ = false;
 
-      // Move head
-      track_ += (dir_) ? 1 : -1;
-      if (track_ < 0) track_ = 0;
-      if (track_ > disk_inserted_->side_[0].nb_tracks_ && disk_inserted_->side_[0].nb_tracks_ > 0) track_ = static_cast<unsigned char>(disk_inserted_->side_[0].nb_tracks_ - 1);
-   }
+   // Move head. The disk goes on turning : same angle on the new track
+   if (dir_ && track_ < LAST_CYLINDER)
+      track_++;
+   else if (!dir_ && track_ > 0)
+      track_--;
+   head_ %= TurnSize();
 
    LOG("DiskDrive : STEP to %i", track_);
+}
 
-   head_ = 0;
+Track* DiskDrive::CurrentTrack()
+{
+   if (disk_inserted_ == nullptr)
+      return nullptr;
+   Side& side = disk_inserted_->side_[side_];
+   if (track_ < 0 || static_cast<size_t>(track_) >= side.nb_tracks_ || side.track_[track_].size_ == 0)
+      return nullptr;
+   return &side.track_[track_];
+}
+
+size_t DiskDrive::TurnSize()
+{
+   const Track* track = CurrentTrack();
+   return track != nullptr ? track->size_ : Track::DEFAULT_SIZE;
+}
+
+void DiskDrive::NextBit()
+{
+   index_ = (++head_ >= TurnSize());
+   if (index_)
+      head_ = 0;
+   // Index : FLAG of the CIA
+   if (cia_ != nullptr)
+      cia_->Flag(index_);
 }
 
 void DiskDrive::SetDIR(bool set)
@@ -92,39 +117,21 @@ void DiskDrive::SetSIDE(bool set)
       LOG("DiskDrive : SIDE to %i", set?1:0);
 
    side_ = set?1:0;
+   head_ %= TurnSize();
 }
 
 unsigned char DiskDrive::Advance()
 {
-   unsigned char value = 0;
-   if (motor_ && disk_inserted_ != nullptr && disk_inserted_->side_[side_].track_[track_].size_ > 0)
-   {
-      if (++head_ >= disk_inserted_->side_[side_].track_[track_].size_)
-      {
-         head_ = 0;
-         index_ = true;
-         // set FLAG from CIA
-         if (cia_ != nullptr)
-         {
-            cia_->Flag(true);
-         }
-      }
-      else
-      {
-         cia_->Flag(false);
-         index_ = false;
-      }
-
-      value = disk_inserted_->side_[side_].track_[track_].bitstream_[head_];
-   }
-   return value;
+   if (!motor_ || disk_inserted_ == nullptr) return 0;
+   NextBit();
+   const Track* track = CurrentTrack();
+   return track != nullptr ? track->bitstream_[head_] : 0;
 }
 
 void DiskDrive::Rotate(unsigned int bits, bool index_pin)
 {
    if (!motor_ || disk_inserted_ == nullptr) return;
-   const size_t size = disk_inserted_->side_[side_].track_[track_].size_;
-   if (size == 0) return;
+   const size_t size = TurnSize();
 
    head_ += bits;
    index_ = (head_ >= size);
@@ -135,50 +142,28 @@ void DiskDrive::Rotate(unsigned int bits, bool index_pin)
 void DiskDrive::WriteAndAdvance(unsigned short data)
 {
    if (disk_inserted_ == nullptr) return;
-   Track& track = disk_inserted_->side_[side_].track_[track_];
-   if (track.size_ == 0) return;
+   Track* track = CurrentTrack();
 
    for (int i = 15; i >= 0; i--)
    {
-      if (!wprot_)
-         track.bitstream_[head_] = (data >> i) & 1;
-      if (++head_ >= track.size_)
-         head_ = 0;
-      index_ = (head_ == 0);
-      if (cia_ != nullptr)
-         cia_->Flag(index_);
+      if (track != nullptr && !wprot_)
+         track->bitstream_[head_] = (data >> i) & 1;
+      NextBit();
    }
 }
 
 unsigned short DiskDrive::ReadAndAdvance()
 {
+   if (disk_inserted_ == nullptr) return 0;
    unsigned short data = 0;
-   if (disk_inserted_ != nullptr && disk_inserted_->side_[side_].track_[track_].size_ > 0)
+   const Track* track = CurrentTrack();
+   for (size_t i = 0; i < 16; i++)
    {
-      for (size_t i = 0; i < 16; i++)
-      {
-         data <<= 1;
-         data |= (disk_inserted_->side_[side_].track_[track_].bitstream_[head_++] & 0x1);
-
-         if (head_ >= disk_inserted_->side_[side_].track_[track_].size_)
-         {
-            head_ = 0;
-            index_ = true;
-            // set FLAG from CIA
-            if (cia_ != nullptr)
-            {
-               cia_->Flag(true);
-            }
-         }
-         else
-         {
-            cia_->Flag(false);
-            index_ = false;
-         }
-      }
+      data <<= 1;
+      if (track != nullptr)
+         data |= track->bitstream_[head_] & 0x1;
+      NextBit();
    }
-
-   //LOG("%4.4X ", data);
    return data;
 }
 
