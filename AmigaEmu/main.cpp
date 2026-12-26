@@ -20,8 +20,9 @@ namespace
          "  --rom <file>         Kickstart ROM image (default : the one of the configuration, 'Kickstart 1.2.rom').\n"
          "  --hide               Do not display any window (implies --run).\n"
          "  --run                Start emulation at once, without waiting for the debugger.\n"
-         "  --fullscreen         Only the screen of the Amiga (implies --run). Menu : Pause key, or Back / View on the game\n"
-         "                       controller, which is also the joystick of port 2. Alt+Enter : back to the window.\n"
+         "  --fullscreen         Only the screen of the Amiga (implies --run). Menu : Pause key, or Menu on the game\n"
+         "                       controller. Alt+Enter : back to the window. Default in the gaming mode of SteamOS.\n"
+         "  --window             In a window, even there.\n"
          "  --frames <n>         Quit after <n> emulated frames.\n"
          "  --screenshot <file>  Save the last frame (see --frames) to <file> (png).\n"
          "  --slow-ram <kb>      Slow RAM at $C00000 in KB : 0, 256, 512, 1024 or 1536 (default : the configuration, 512).\n"
@@ -40,6 +41,14 @@ namespace
          program);
    }
 
+   // Started by Steam on a game console (SteamOS in gaming mode, gamescope) : no desktop, a menu bar is of no use there
+   bool IsConsole()
+   {
+      const char* gamepad_ui = getenv("SteamGamepadUI");
+      const char* desktop = getenv("XDG_CURRENT_DESKTOP");
+      return (gamepad_ui != nullptr && strcmp(gamepad_ui, "1") == 0) || (desktop != nullptr && strcmp(desktop, "gamescope") == 0);
+   }
+
    bool ParseUnsigned(const char* text, unsigned int& value)
    {
       char* end = nullptr;
@@ -54,6 +63,7 @@ namespace
 int main(int argc, char* argv[])
 {
    LaunchOptions options;
+   bool window = false;
    for (int i = 1; i < argc; i++)
    {
       // Accept -option, --option and --option=value
@@ -98,6 +108,8 @@ int main(int argc, char* argv[])
          options.hide = true;
       else if (arg == "fullscreen")
          options.fullscreen = true;
+      else if (arg == "window")
+         window = true;
       else if (arg == "run")
          options.run = true;
       else if (arg == "dump")
@@ -209,6 +221,9 @@ int main(int argc, char* argv[])
       fprintf(stderr, "--shots needs --screenshot\n");
       return 1;
    }
+
+   if (!options.hide && !window && IsConsole())
+      options.fullscreen = true;
 
    Application application;
    return application.Run(options);

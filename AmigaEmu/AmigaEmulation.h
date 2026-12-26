@@ -49,6 +49,9 @@ public:
    void Break();
    void Step();
    void Run();
+   // Holds the 28 MHz crystal that every clock of the machine comes from : all the chips stop on the same cycle, then go
+   // on as if nothing happened. The time spent does not exist for the Amiga. Unlike Break, the debugger is not involved
+   void SetPaused(bool paused) { paused_ = paused; }
 
    // Breakpoint handler access
    BreakPointHandler* GetBreakpointHandler() {
@@ -88,6 +91,7 @@ protected:
    static const unsigned int SLICE_CCK = 17734;
    SpeedControl speed_control_;
    std::atomic<bool> running_;
+   std::atomic<bool> paused_{ false };
 
    typedef unsigned int (AmigaEmulation::*RunFunc)();
    RunFunc current_function_;

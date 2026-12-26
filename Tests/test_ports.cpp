@@ -45,3 +45,27 @@ TEST(Ports, JoystickJoyDat)
    EXPECT_EQ(JoyDat(LEFT | UP), 0x0200);
    EXPECT_EQ(JoyDat(FIRE | FIRE2), 0x0000);
 }
+
+// JOYxDAT of a mouse : two counters of 8 bits that wrap around, without carry from one to the other
+TEST(Ports, MouseDat)
+{
+   using namespace ControllerPort;
+   EXPECT_EQ(MouseDat(0, 0), 0x0000);
+   EXPECT_EQ(MouseDat(5, 2), 0x0205);
+   EXPECT_EQ(MouseDat(256, 0), 0x0000);
+   EXPECT_EQ(MouseDat(-1, 0), 0x00FF);
+   EXPECT_EQ(MouseDat(0, -1), 0xFF00);
+}
+
+// Mouse driven by a stick
+TEST(Ports, StickToMouse)
+{
+   using namespace ControllerPort;
+   EXPECT_EQ(StickToMouse(0.1f, 0.1f, 400), 0);             // Dead zone
+   EXPECT_FLOAT_EQ(StickToMouse(1, 0, 400), 400);
+   EXPECT_FLOAT_EQ(StickToMouse(-1, 0, 400), -400);
+   EXPECT_EQ(StickToMouse(0, 1, 400), 0);
+   EXPECT_LT(StickToMouse(0.5f, 0, 400), 100);              // Slow near the middle
+   // Not faster in diagonal, and far from the 128 counts per frame a program can follow
+   EXPECT_NEAR(StickToMouse(1, 1, 400), 400 * 0.7071f, 0.1f);
+}

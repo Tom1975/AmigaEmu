@@ -31,17 +31,23 @@ public:
    // Joystick state : ControllerPort::UP, DOWN... FIRE2
    void SetJoystick(unsigned int port, unsigned char state);
    void SetMouvePos(int x, int y);
-   // Buttons : 0 left, 1 right, 2 middle
-   void MouseClick(int button, bool down);
+   // Movement added to the position above (mouse driven by a stick), in counts
+   void MoveMouse(int x, int y);
+   // Buttons : 0 left, 1 right, 2 middle. Each one is a switch to ground on a line pulled up : when the mouse of the host
+   // and the game controller both drive it, the line stays low until both are released
+   enum MouseSource : unsigned char { HOST_MOUSE = 1, GAMEPAD_MOUSE = 2 };
+   void MouseClick(int button, bool down, MouseSource source = HOST_MOUSE);
 
 protected:
    unsigned short JoyDat(unsigned int port);
 
    std::atomic<PortDevice> port_device_[2];
    std::atomic<unsigned char> joystick_[2];
-   std::atomic<bool> mouse_button_[3];
+   std::atomic<unsigned char> mouse_button_[3];   // Sources that press it
 
    // Mouse position
    std::atomic<int> x_;
    std::atomic<int> y_;
+   std::atomic<int> moved_x_;
+   std::atomic<int> moved_y_;
 };

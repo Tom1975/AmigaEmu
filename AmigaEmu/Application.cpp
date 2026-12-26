@@ -6,6 +6,7 @@
 #include <SDL3/SDL.h>
 
 #include "imgui.h"
+#include "imgui_internal.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlrenderer3.h"
 #include "imgui_stdlib.h"
@@ -39,6 +40,13 @@ namespace
    // 4 columns each) ends 209 CCK later, the next columns would show the start of the next line
 
    const int SPEED_PRESETS[] = { 25, 50, 75, 100, 150, 200, 400, static_cast<int>(SpeedControl::UNLIMITED) };
+
+   std::string SpeedLabel(int percent)
+   {
+      if (percent == SpeedControl::UNLIMITED)
+         return "Maximum (no sound)";
+      return std::to_string(percent) + (percent == 100 ? " % (real Amiga)" : " %");
+   }
 }
 
 Application::Application() :
@@ -193,6 +201,7 @@ bool Application::InitWindow()
    static const std::string imgui_file = ConfigPath(IMGUI_FILE);     // ImGui keeps the pointer
    io.IniFilename = imgui_file.c_str();
    ImGui::StyleColorsDark();
+   ImGui::GetStyle().Colors[ImGuiCol_NavCursor] = ImVec4(1.0f, 0.55f, 0.0f, 1.0f);
    if (scale > 0)
    {
       ImGui::GetStyle().ScaleAllSizes(scale);
@@ -219,9 +228,7 @@ void Application::CloseWindow()
 {
    if (window_ == nullptr)
       return;
-   if (gamepad_ != nullptr)
-      SDL_CloseGamepad(gamepad_);
-   gamepad_ = nullptr;
+   CloseGamepads();
    cpu_window_.reset();
    memory_window_.reset();
    copper_window_.reset();
@@ -377,7 +384,10 @@ void Application::InsertDisk(const std::string& path)
    if (disk->IsValid())
    {
       emu_handler_->GetMotherboard()->GetDiskController()->GetDiskDrive(0)->InsertDisk(disk);
-      df0_path_ = path;
+      // The whole path : its folder is used for the other disks
+      std::error_code error;
+      const std::filesystem::path absolute = std::filesystem::absolute(std::filesystem::u8path(path), error);
+      df0_path_ = error ? path : absolute.u8string();
    }
    else
    {
@@ -506,7 +516,14 @@ void Application::AskInsertDisk()
 
 void Application::AskSaveDisk()
 {
-   AskFile(true, "Save the disk of df0", "adf", df0_path_, [this](const std::string& path) { SaveDisk(path); });
+   // Another file next to the one loaded : this one stays as it is, like a disk with its write protection on
+   std::string start = df0_path_;
+   const std::string end = "-saved.adf";
+   if (start.empty())
+      start = "disk.adf";
+   else if (start.size() < end.size() || start.compare(start.size() - end.size(), end.size(), end) != 0)
+      start = std::filesystem::u8path(start).replace_extension().u8string() + end;
+   AskFile(true, "Save the disk of df0", "adf", start, [this](const std::string& path) { SaveDisk(path); });
 }
 
 void Application::AskRom()
@@ -588,19 +605,26 @@ void Application::HostKey(int scancode, bool down)
    if (down && IsJoystickKey(scancode))
       return;
    const int code = KeyMap::FromScancode(scancode);
-   if (code == KeyMap::NONE || keys_down_[code] == down)
-      return;
-   keys_down_[code] = down;
-   emu_handler_->GetMotherboard()->GetKeyboard()->KeyEvent(static_cast<unsigned char>(code), down);
+   if (code != KeyMap::NONE)
+      SetKey(code, HOST_KEYBOARD, down);
+}
+
+// The controller of the keyboard scans its matrix : it sends a code when a switch closes, another one when it opens
+void Application::SetKey(int code, KeySource source, bool down)
+{
+   const unsigned char before = keys_down_[code];
+   keys_down_[code] = static_cast<unsigned char>(down ? (before | source) : (before & ~source));
+   if ((before != 0) != (keys_down_[code] != 0))
+      emu_handler_->GetMotherboard()->GetKeyboard()->KeyEvent(static_cast<unsigned char>(code), down);
 }
 
 void Application::ReleaseAllKeys()
 {
    for (int code = 0; code < 128; code++)
    {
-      if (keys_down_[code])
+      if (keys_down_[code] != 0)
       {
-         keys_down_[code] = false;
+         keys_down_[code] = 0;
          emu_handler_->GetMotherboard()->GetKeyboard()->KeyEvent(static_cast<unsigned char>(code), false);
       }
    }
@@ -697,7 +721,7 @@ void Application::ProcessEvent(const SDL_Event& event)
       if (event.key.scancode == SDL_SCANCODE_PAUSE && fullscreen_)
       {
          if (!event.key.repeat)
-            ToggleFullscreenMenu();
+            ToggleGameMenu();
          break;
       }
       // Quick snapshot
@@ -724,20 +748,13 @@ void Application::ProcessEvent(const SDL_Event& event)
       ReleaseAllKeys();
       break;
    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-      if (event.gbutton.button == SDL_GAMEPAD_BUTTON_BACK && fullscreen_)
-         ToggleFullscreenMenu();
+      SelectGamepad(SDL_GetGamepadFromID(event.gbutton.which));
       break;
    case SDL_EVENT_GAMEPAD_ADDED:
-      if (gamepad_ == nullptr)
-         OpenGamepad();
+      OpenGamepads();
       break;
    case SDL_EVENT_GAMEPAD_REMOVED:
-      if (gamepad_ != nullptr && SDL_GetGamepadID(gamepad_) == event.gdevice.which)
-      {
-         SDL_CloseGamepad(gamepad_);
-         gamepad_ = nullptr;
-         OpenGamepad();
-      }
+      OpenGamepads();
       break;
    default:
       break;
@@ -774,11 +791,12 @@ void Application::DrawFrame()
    ImGui_ImplSDL3_NewFrame();
    ImGui::NewFrame();
 
+   UpdateGamepad();
    UpdateJoysticks();
    if (fullscreen_)
    {
       DrawScreen(0);
-      DrawFullscreenMenu();
+      DrawMessage();
    }
    else
    {
@@ -787,9 +805,13 @@ void Application::DrawFrame()
       DrawScreen(status_height);
       DrawStatusBar(status_height);
    }
+   DrawGameMenu();
+   screen_keyboard_.Draw();
    DrawSpeedPopup();
    DrawConfigWindow();
    file_browser_.Draw();
+   ui_busy_ = ImGui::IsAnyItemActive() || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup);
+   emu_handler_->SetPaused(game_menu_ || (fullscreen_ && (show_config_ || file_browser_.IsOpen())));
 
    cpu_window_->Draw();
    memory_window_->Draw();
@@ -876,15 +898,8 @@ void Application::DrawMenu()
       bool preset = false;
       for (int percent : SPEED_PRESETS)
       {
-         char label[32];
-         if (percent == SpeedControl::UNLIMITED)
-            snprintf(label, sizeof(label), "Maximum (no sound)");
-         else if (percent == 100)
-            snprintf(label, sizeof(label), "100 %% (real Amiga)");
-         else
-            snprintf(label, sizeof(label), "%d %%", percent);
          preset |= (percent == speed_percent_);
-         if (ImGui::MenuItem(label, nullptr, percent == speed_percent_))
+         if (ImGui::MenuItem(SpeedLabel(percent).c_str(), nullptr, percent == speed_percent_))
             SetSpeed(percent);
       }
       if (ImGui::MenuItem("Other...", nullptr, !preset))
@@ -912,17 +927,19 @@ void Application::DrawMenu()
 void Application::SetFullscreen(bool fullscreen)
 {
    fullscreen_ = fullscreen;
-   fullscreen_menu_ = false;
+   game_menu_ = false;
    ReleaseAllKeys();
    SDL_SetWindowFullscreen(window_, fullscreen);
 }
 
-void Application::ToggleFullscreenMenu()
+void Application::ToggleGameMenu()
 {
-   fullscreen_menu_ = !fullscreen_menu_;
+   game_menu_ = !game_menu_;
+   screen_keyboard_.Close();
    ReleaseAllKeys();
-   if (!fullscreen_menu_)
+   if (!game_menu_)
       return;
+   message_end_ = 0;
 
    // The other disks of a game are most often in the same folder
    menu_disks_.clear();
@@ -937,26 +954,52 @@ void Application::ToggleFullscreenMenu()
    std::sort(menu_disks_.begin(), menu_disks_.end());
 }
 
-void Application::DrawFullscreenMenu()
+// Fullscreen has no status bar
+void Application::DrawMessage()
 {
+   if (SDL_GetTicks() >= message_end_)
+      return;
    const ImGuiViewport* viewport = ImGui::GetMainViewport();
-   if (SDL_GetTicks() < message_end_)
-      ImGui::GetForegroundDrawList()->AddText(ImVec2(viewport->Pos.x + 20, viewport->Pos.y + 20), IM_COL32_WHITE, message_.c_str());
-   if (!fullscreen_menu_)
+   const float unit = ImGui::GetFontSize();
+   const ImVec2 pos(viewport->Pos.x + unit, viewport->Pos.y + unit);
+   const ImVec2 size = ImGui::CalcTextSize(message_.c_str());
+   ImDrawList* draw = ImGui::GetForegroundDrawList();
+   draw->AddRectFilled(ImVec2(pos.x - unit * 0.5f, pos.y - unit * 0.3f), ImVec2(pos.x + size.x + unit * 0.5f, pos.y + size.y + unit * 0.3f),
+      IM_COL32(0, 0, 0, 180), unit * 0.3f);
+   draw->AddText(pos, IM_COL32_WHITE, message_.c_str());
+}
+
+// The one that A would choose is easy to see from the other end of a room
+static bool MenuButton(const char* label)
+{
+   const bool focused = ImGui::GetFocusID() == ImGui::GetID(label);
+   if (focused)
+      ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+   const bool pressed = ImGui::Button(label, ImVec2(-1, 0));
+   if (focused)
+      ImGui::PopStyleColor();
+   return pressed;
+}
+
+// Kept open behind the configuration and the files, to come back to it with B
+void Application::DrawGameMenu()
+{
+   if (!game_menu_ || show_config_ || file_browser_.IsOpen())
       return;
 
+   const ImGuiViewport* viewport = ImGui::GetMainViewport();
    const float unit = ImGui::GetFontSize();
    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-   ImGui::SetNextWindowSize(ImVec2(unit * 26, 0));
-   if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup))
-      fullscreen_menu_ = false;
-   ImGui::Begin("##fullscreen_menu", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+   ImGui::SetNextWindowSize(ImVec2(unit * 28, 0));
+   bool close = !ui_busy_ && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
+   ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(unit * 0.5f, unit * 0.3f));
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(unit, unit));
+   ImGui::Begin("##game_menu", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking);
    if (ImGui::IsWindowAppearing())
       ImGui::SetWindowFocus();
 
-   const ImVec2 wide(-1, 0);
-   bool close = ImGui::Button("Resume", wide);
+   close |= MenuButton("Resume");
    if (ImGui::IsWindowAppearing())
       ImGui::SetItemDefaultFocus();
    if (!menu_disks_.empty())
@@ -975,38 +1018,76 @@ void Application::DrawFullscreenMenu()
       }
       ImGui::EndChild();
    }
-   if (ImGui::Button(menu_disks_.empty() ? "Insert a disk..." : "Other disk...", wide))
+   if (MenuButton(menu_disks_.empty() ? "Insert a disk..." : "Other disk..."))
+      AskFile(false, "Insert a disk in df0", "adf", df0_path_, [this](const std::string& path)
+      {
+         InsertDisk(path);
+         game_menu_ = false;
+      });
+   if (MenuButton("Save the disk..."))
+      AskSaveDisk();
+   if (MenuButton("Eject the disk"))
    {
-      AskInsertDisk();
+      EjectDisk();
       close = true;
    }
    ImGui::Separator();
-   if (ImGui::Button("Save snapshot", wide))
+   if (MenuButton("Amiga keyboard"))
+   {
+      screen_keyboard_.Open();
+      close = true;
+   }
+   if (MenuButton("Save snapshot"))
    {
       SaveSnapshot(ConfigPath(QUICK_SNAPSHOT_FILE));
       close = true;
    }
-   if (ImGui::Button("Load snapshot", wide))
+   if (MenuButton("Load snapshot"))
    {
       LoadSnapshot(ConfigPath(QUICK_SNAPSHOT_FILE));
       close = true;
    }
-   if (ImGui::Button("Reset", wide))
+   ImGui::Separator();
+   ImGui::AlignTextToFramePadding();
+   ImGui::TextUnformatted("Speed");
+   ImGui::SameLine();
+   ImGui::SetNextItemWidth(-1);
+   if (ImGui::BeginCombo("##speed", SpeedLabel(speed_percent_).c_str()))
+   {
+      for (int percent : SPEED_PRESETS)
+      {
+         if (ImGui::Selectable(SpeedLabel(percent).c_str(), percent == speed_percent_))
+            SetSpeed(percent);
+         if (percent == speed_percent_)
+            ImGui::SetItemDefaultFocus();
+      }
+      ImGui::EndCombo();
+   }
+   if (MenuButton("Configuration, buttons..."))
+   {
+      config_edit_ = config_;
+      show_config_ = true;
+   }
+   if (MenuButton("Reset"))
    {
       emu_handler_->Reset();
       close = true;
    }
-   if (ImGui::Button("Configuration...", wide))
-   {
-      config_edit_ = config_;
-      show_config_ = true;
-      close = true;
-   }
-   if (ImGui::Button("Quit", wide))
+   if (MenuButton("Quit"))
       quit_ = true;
+
+   if (gamepad_ != nullptr)
+   {
+      ImGui::Spacing();
+      static const Gamepad::Hint HINTS[] = { { Gamepad::A, "Select" }, { Gamepad::B, "Back" }, { Gamepad::MENU, "Resume" } };
+      Gamepad::Hints(HINTS, IM_ARRAYSIZE(HINTS));
+   }
+   // Up from the first line : the last one
+   ImGui::NavMoveRequestTryWrapping(ImGui::GetCurrentWindow(), ImGuiNavMoveFlags_WrapY);
    ImGui::End();
+   ImGui::PopStyleVar(2);
    if (close)
-      fullscreen_menu_ = false;
+      game_menu_ = false;
 }
 
 void Application::DrawSpeedPopup()
