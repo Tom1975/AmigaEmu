@@ -48,7 +48,6 @@ public:
    // To be redefined, once we have a rolling drive, etc.
    unsigned short ReadNextWord();
    void WriteNextWord(unsigned short data);
-   unsigned char Advance();
    void Rotate(unsigned int bits);
    // Every 112 CCK : the motors speed up
    void Spin();

@@ -180,7 +180,7 @@ TEST(DriveSound, DeviceOnly)
       SoundMixer mixer;
       mixer.Init(&device);
       ASSERT_TRUE(mixer.StartWav(path));
-      mixer.GetDriveSound()->Step();
+      mixer.GetDriveSound(0)->Step();
       for (int i = 0; i < static_cast<int>(PAL_CCK_FREQUENCY / 5); i++)
          mixer.Tick(0, 0);
    }

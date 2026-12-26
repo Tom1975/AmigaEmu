@@ -90,6 +90,8 @@ void Configuration::Load(const Settings& settings)
       if (slow == static_cast<int>(SLOW_RAM_SIZES[i]))
          slow_ram_kb = SLOW_RAM_SIZES[i];
 
+   df1 = settings.GetInt("machine/df1", defaults.df1 ? 1 : 0) != 0;
+
    for (int p = 0; p < 2; p++)
    {
       const std::string id = settings.GetString("input/port" + std::to_string(p + 1), PORT_INPUT_IDS[static_cast<int>(defaults.port[p])]);
@@ -120,6 +122,7 @@ void Configuration::Save(Settings& settings) const
    settings.SetString("machine/model", model);
    settings.SetString("machine/rom", rom_path);
    settings.SetInt("machine/slow_ram_kb", static_cast<int>(slow_ram_kb));
+   settings.SetInt("machine/df1", df1 ? 1 : 0);
    settings.SetInt("sound/drive_volume", drive_volume);
    for (int p = 0; p < 2; p++)
       settings.SetString("input/port" + std::to_string(p + 1), PORT_INPUT_IDS[static_cast<int>(port[p])]);
@@ -131,5 +134,5 @@ void Configuration::Save(Settings& settings) const
 
 bool Configuration::SameMachine(const Configuration& other) const
 {
-   return model == other.model && rom_path == other.rom_path && slow_ram_kb == other.slow_ram_kb;
+   return model == other.model && rom_path == other.rom_path && slow_ram_kb == other.slow_ram_kb && df1 == other.df1;
 }

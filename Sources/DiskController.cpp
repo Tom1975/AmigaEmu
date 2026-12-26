@@ -216,7 +216,8 @@ void DiskController::SetWE(bool set)
 }
 
 // RDY of the selected drives : motor at speed. Motor off, the drive gives its identification bits instead.
-// An absent drive leaves the line high
+// An absent drive leaves the line high. DF0 has no identification (line high, the system knows it is there), an
+// external 3.5" double density drive answers 32 times 0
 bool DiskController::GetRDY()
 {
    bool ready = false;
@@ -227,6 +228,8 @@ bool DiskController::GetRDY()
          continue;
       if (disk_drive_[i].IsMotorOn())
          ready |= disk_drive_[i].IsReady();
+      else if (i > 0)
+         ready = true;
       else
          identification = true;
    }
@@ -244,28 +247,30 @@ void DiskController::Spin()
       disk_drive_[i].Spin();
 }
 
+// Disk DMA : for the selected drives. The disks of the others go on turning
 void DiskController::WriteNextWord(unsigned short data)
 {
-   if (mtr_)
-      disk_drive_[0].WriteAndAdvance(data);
+   for (int i = 0; i < 4; i++)
+   {
+      if (IsDriving(i) && disk_drive_[i].IsMotorOn())
+         disk_drive_[i].WriteAndAdvance(data);
+      else
+         disk_drive_[i].Rotate(16, false);
+   }
 }
 
 unsigned short DiskController::ReadNextWord()
 {
    // Get next word on the current drive / track, and make the head advance
-   if (mtr_)
-      return disk_drive_[0].ReadAndAdvance();
-   else
-      return 0;
-}
-
-unsigned char DiskController::Advance()
-{
-   // Get next word on the current drive / track, and make the head advance
-   if (mtr_)
-      return disk_drive_[0].Advance();
-   else
-      return 0;
+   unsigned short data = 0;
+   for (int i = 0; i < 4; i++)
+   {
+      if (IsDriving(i) && disk_drive_[i].IsMotorOn())
+         data |= disk_drive_[i].ReadAndAdvance();
+      else
+         disk_drive_[i].Rotate(16, false);
+   }
+   return data;
 }
 
 // Time goes by without disk DMA : every disk whose motor is on keeps turning
