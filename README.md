@@ -21,12 +21,11 @@ What's currently included :
 - Bitplanes
 - CIA8520
 - DMA (disk, bitplanes, blitter)
-- Hack to display some sprites
+- Sprites, and their collisions
 - Some debug tools (stop/step, memory display, bitmaps, disk status..)
 
 What's missing
 - 68000 : address error, bus error, trace
-- Complete Sprite display 
 - Mouse and keyboard
 - IPF, DMS, HFE, and other disk formats
 - Enhanced debug tools

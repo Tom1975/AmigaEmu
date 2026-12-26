@@ -448,6 +448,9 @@ void Bus::DmaOperationMemory::DoDma ()
          case 0x00C:    // JOY1DAT
             word_of_data = bus_->hardware_->JoyDat1();
             break;
+         case 0x00E:    // CLXDAT
+            word_of_data = bus_->denise_->ReadClxDat();
+            break;
          case 0x10:     // ADKCONR
             word_of_data = paula_->GetAdkCon();
             break;
@@ -691,8 +694,9 @@ void Bus::SetRGA(unsigned short addr, unsigned short data)
          dma_control_->Dmacon(data);
          break;
 
-         // CLXCON - TODO
-
+      case 0x98: // CLXCON
+         denise_->SetClxCon(data);
+         break;
       case 0x9A: // INTENA
          paula_->SetIntEna(data);
          break;

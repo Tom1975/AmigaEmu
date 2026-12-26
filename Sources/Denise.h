@@ -62,6 +62,20 @@ public:
    unsigned short GetColor(unsigned int colornumber) const { return color_[colornumber & 0x1F]; }
 
    //////////////////////////////////////////////
+   // Collisions between the sprites and the playfields. In the chip (Amiga patent, fig. 12) : a control register, loaded
+   // from the data bus when the RGA bus gives $098, a network of gates, and a storage register of one latch per collision
+   void SetClxCon(unsigned short data) { clxcon_ = data; }
+   // CLXDAT : $00E on the RGA bus puts the latches on the data bus, then resets them. There is no latch for the bit 15 :
+   // nothing pulls this line down, and it is read as 1 on a real machine.
+   // The pixels are computed by groups of 8 : a collision can be seen up to 8 lowres pixels late
+   unsigned short ReadClxDat()
+   {
+      const unsigned short data = clxdat_ | 0x8000;
+      clxdat_ = 0;
+      return data;
+   }
+
+   //////////////////////////////////////////////
    // Sprites : registers (written by the CPU, the Copper or the sprite DMA)
    void SetSpriteCtl(size_t index, unsigned short data);
    void SetSpritePos(size_t index, unsigned short data);
@@ -88,8 +102,11 @@ public:
 protected:
    // Color of one pixel : playfield (raw bitplane values) and sprite color register (0 : none) of the given pair
    unsigned int PixelColor(unsigned char raw, unsigned char sprite, int pair);
-   // Sprite pixel at h, shifting the sprites. Returns the color register (16-31) or 0, and the pair
-   unsigned char SpritePixel(int h, int& pair);
+   // Sprite pixel at h, shifting the sprites. Returns the color register (16-31) or 0, the pair,
+   // and the sprites not transparent here (one bit each)
+   unsigned char SpritePixel(int h, int& pair, unsigned char& opaque);
+   // Collisions of one lowres pixel : playfields (raw bitplane values) and sprites not transparent
+   void Collide(unsigned char raw, unsigned char opaque);
    static unsigned int ToRGB(unsigned short color);
    void NextWord();
 
@@ -126,6 +143,9 @@ protected:
    int lores_h_;              // Lowres position of the next GetRGB
    unsigned short ham_color_; // HAM : color of the previous pixel
    bool in_vertical_window_;  // Current line within DIWSTRT / DIWSTOP
+
+   unsigned short clxcon_;    // Sprites and planes used by the collisions, and value of these planes
+   unsigned short clxdat_;    // Collisions since the last read
 
    // Register link
    unsigned short* diwstrt_;
