@@ -47,9 +47,12 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: AmigaEmu-windows-x64
-          path: |
-            dist/*.zip
-            dist/*.exe
+          path: dist/*.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AmigaEmu-windows-x64-setup
+          path: dist/*.exe
           if-no-files-found: error
 
   # The oldest Ubuntu available : the executable needs a glibc at least as recent as the one here
@@ -90,9 +93,12 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: AmigaEmu-linux-x64
-          path: |
-            dist/*.tar.gz
-            dist/*.deb
+          path: dist/*.tar.gz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AmigaEmu-linux-x64-deb
+          path: dist/*.deb
           if-no-files-found: error
 
   sanitizers:
