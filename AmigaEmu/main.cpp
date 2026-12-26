@@ -21,7 +21,7 @@ namespace
          "  --hide               Do not display any window (implies --run).\n"
          "  --run                Start emulation at once, without waiting for the debugger.\n"
          "  --fullscreen         Only the screen of the Amiga (implies --run). Menu : Pause key, or Menu on the game\n"
-         "                       controller. Alt+Enter : back to the window. Default in the gaming mode of SteamOS.\n"
+         "                       controller. Alt+Enter : back to the window. Default when started by Steam.\n"
          "  --window             In a window, even there.\n"
          "  --frames <n>         Quit after <n> emulated frames.\n"
          "  --screenshot <file>  Save the last frame (see --frames) to <file> (png).\n"
@@ -41,9 +41,13 @@ namespace
          program);
    }
 
-   // Started by Steam on a game console (SteamOS in gaming mode, gamescope) : no desktop, a menu bar is of no use there
+   // Started by Steam, however it was added to its library, or in gamescope (gaming mode of SteamOS) : like a game
+   // console, a window with a menu bar is of no use there
    bool IsConsole()
    {
+      const char* game = getenv("SteamGameId");
+      if (game != nullptr && *game != '\0' && strcmp(game, "0") != 0)
+         return true;
       const char* gamepad_ui = getenv("SteamGamepadUI");
       const char* desktop = getenv("XDG_CURRENT_DESKTOP");
       return (gamepad_ui != nullptr && strcmp(gamepad_ui, "1") == 0) || (desktop != nullptr && strcmp(desktop, "gamescope") == 0);

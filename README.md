@@ -135,13 +135,15 @@ amigaemu-steam "/games/Turrican.adf" "Turrican"
 "Add to Steam" in the menu of the AmigaEmu icon does the same as the first one. To remove a game : from its page in
 Steam. No Steam file is modified by hand, Steam is asked to add it as on SteamOS.
 
-Games started this way use `--fullscreen` : only the screen of the Amiga, without menus. Alt+Enter goes back to the window.
+Games started this way use `--fullscreen` : only the screen of the Amiga, without menus, whatever
+the way they were added to Steam (`--window` prevents it). The picture is 4:3, as on a monitor : black on the sides of a
+wide screen. Alt+Enter goes back to the window.
 
 ## SteamOS, handheld consoles
 
 SteamOS cannot install the Debian package : use the `.tar.gz`. In desktop mode, extract it in your folder, put the
 Kickstart next to `AmigaEmu` as `Kickstart 1.2.rom` (or choose it later with the controller), then in Steam
-"Add a Non-Steam Game" and browse to `AmigaEmu`. In gaming mode it starts in fullscreen by itself (`--window` prevents it).
+"Add a Non-Steam Game" and browse to `AmigaEmu`. It starts in fullscreen.
 
 ## Game controller
 
@@ -206,8 +208,8 @@ Command line options :
 | `--rom <file>` | Kickstart image (default : the configuration, `Kickstart 1.2.rom` in the current directory) |
 | `--df0 <file>` | ADF to insert in df0 |
 | `--run` | Start emulation at once, without the debugger |
-| `--fullscreen` | Only the screen of the Amiga, for Steam or a game controller (see above). Implies `--run`. Default in the gaming mode of SteamOS |
-| `--window` | In a window, even in the gaming mode of SteamOS |
+| `--fullscreen` | Only the screen of the Amiga, for Steam or a game controller (see above). Implies `--run`. Default when started by Steam or in gamescope |
+| `--window` | In a window, even when started by Steam |
 | `--hide` | No window at all (no display server needed). Implies `--run` |
 | `--frames <n>` | Quit after `n` emulated frames |
 | `--screenshot <file.png>` | Save frame `n` (needs `--frames`), 738 x 570 : what a monitor shows |

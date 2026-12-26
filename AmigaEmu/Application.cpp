@@ -175,7 +175,7 @@ bool Application::InitWindow()
    }
    const float scale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
    window_ = SDL_CreateWindow("AmigaEmu", static_cast<int>(960 * (scale > 0 ? scale : 1)), static_cast<int>(720 * (scale > 0 ? scale : 1)),
-      SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+      SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (options_.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
    if (window_ == nullptr)
    {
       fprintf(stderr, "Cannot create the window : %s\n", SDL_GetError());
