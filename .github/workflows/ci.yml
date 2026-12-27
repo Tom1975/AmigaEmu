@@ -125,12 +125,10 @@ jobs:
           sudo SNAPCRAFT_BUILD_ENVIRONMENT=host sh .github/package-snap.sh bin "$VERSION" dist ${{ github.run_number }}
       - name: Run the package
         run: python3 .github/smoke-test.py dist/*.snap
-      - name: TEMPORARY check
-        run: bash .github/tmp-snap-check.sh
       - uses: actions/upload-artifact@v7
         with:
           name: AmigaEmu-linux-x64-snap
-          path: dist/
+          path: dist/*.snap
           if-no-files-found: error
 
   sanitizers:
