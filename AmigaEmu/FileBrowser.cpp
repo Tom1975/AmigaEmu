@@ -40,7 +40,10 @@ void FileBrowser::Open(const std::string& title, const std::string& extension, c
    focus_save_ = !name_.empty();
    if (!folder.empty() && ReadFolder(folder.u8string()))
       return;
-   const char* home = SDL_GetUserFolder(SDL_FOLDER_HOME);
+   // In a snap, HOME is the private folder of the package : the disks are in the real one
+   const char* home = SDL_getenv("SNAP_REAL_HOME");
+   if (home == nullptr)
+      home = SDL_GetUserFolder(SDL_FOLDER_HOME);
    if (home == nullptr || !ReadFolder(home))
       ReadFolder(fs::current_path(error).u8string());
    error_.clear();

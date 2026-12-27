@@ -1,0 +1,42 @@
+# Recipe of the snap, used by package-snap.sh which fills the version and the folder "files"
+name: amigaemu
+title: AmigaEmu
+version: "@VERSION@"
+summary: Amiga 500 emulator
+description: |
+  Emulates an Amiga 500 (68000, OCS chips, PAL) with sound, disk images (ADF),
+  snapshots and debug tools.
+
+  A Kickstart ROM is needed, it is not provided.
+
+  Two accesses have to be allowed by hand, game controllers and removable drives:
+
+      sudo snap connect amigaemu:joystick
+      sudo snap connect amigaemu:removable-media
+license: MIT
+website: https://github.com/Tom1975/AmigaEmu
+source-code: https://github.com/Tom1975/AmigaEmu
+issues: https://github.com/Tom1975/AmigaEmu/issues
+icon: snap/gui/amigaemu.svg
+
+base: core24
+platforms:
+  amd64:
+confinement: strict
+grade: devel      # Refused by the stable channel of the Snap Store. "stable" when it is ready to be published
+
+apps:
+  amigaemu:
+    command: lib/amigaemu/AmigaEmu
+    # Libraries SDL and OpenAL load at run time (X11, Wayland, OpenGL, PulseAudio), and the way to the sockets of the desktop
+    extensions: [gnome]
+    plugs:
+      - audio-playback
+      - home                # Files of the user, except the hidden ones
+      - joystick            # Not connected by default
+      - removable-media     # Not connected by default : /media, /run/media, /mnt
+
+parts:
+  amigaemu:
+    plugin: dump
+    source: files

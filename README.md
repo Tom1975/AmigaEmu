@@ -108,6 +108,8 @@ To install it, with a menu entry :
   It is not signed : if SmartScreen blocks it, "More info", then "Run anyway".
 * Debian 12, Ubuntu 22.04 or later : `sudo apt install ./AmigaEmu-<version>-linux-x64.deb`, then `amigaemu`.
 
+The snap is not published yet : see [below](#snap).
+
 Without installation (`.zip`, `.tar.gz`) : extract, then run `AmigaEmu` from its folder.
 
 * Windows : 64 bits, Windows 10 or later.
@@ -138,6 +140,27 @@ Steam. No Steam file is modified by hand, Steam is asked to add it as on SteamOS
 Games started this way use `--fullscreen` : only the screen of the Amiga, without menus, whatever
 the way they were added to Steam (`--window` prevents it). The picture is 4:3, as on a monitor : black on the sides of a
 wide screen. Alt+Enter goes back to the window.
+
+## Snap
+
+Each run of the CI also makes a snap (`AmigaEmu-linux-x64-snap`). It is neither on the Snap Store nor in the releases yet.
+On a PC with Ubuntu, the Debian package is simpler : a snap is isolated from the system, so some accesses have to be
+allowed by hand.
+
+```
+sudo snap install --dangerous ./AmigaEmu-<version>-linux-x64.snap
+sudo snap connect amigaemu:joystick           # Game controllers
+sudo snap connect amigaemu:removable-media    # Disks and Kickstart on a USB drive or a SD card (/media, /run/media, /mnt)
+```
+
+* `--dangerous` : the file is not signed by the Snap Store. The emulator is isolated all the same.
+* Start the emulator again after `snap connect`.
+* The files of your folder can be opened, except the hidden ones (name starting with a dot).
+* The configuration is in `~/snap/amigaemu/current/.local/share/AmigaEmu`, not shared with the Debian package.
+* Steam : no `amigaemu-steam` command, a snap cannot reach Steam. Use "Add a Non-Steam Game" in Steam, and choose AmigaEmu.
+
+To make it, from a build or an extracted `.tar.gz` : `sh .github/package-snap.sh <folder> <version> <output folder>`, with
+[snapcraft](https://snapcraft.io/snapcraft) installed.
 
 ## SteamOS, handheld consoles
 

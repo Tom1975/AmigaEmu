@@ -103,6 +103,34 @@ jobs:
           path: dist/*.deb
           if-no-files-found: error
 
+  # The executable of the job above, in a snap. Not published : neither on the Snap Store nor in the releases
+  snap:
+    name: Linux (snap)
+    needs: linux
+    runs-on: ubuntu-24.04     # Same system as the base of the snap (core24)
+    timeout-minutes: 30
+    continue-on-error: ${{ github.ref_type == 'tag' }}     # A release does not wait for it
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: AmigaEmu-linux-x64
+          path: archive
+      - name: Install snapcraft
+        run: sudo snap install snapcraft --classic
+      - name: Snap package
+        run: |
+          git fetch --quiet --depth 1 origin 'refs/tags/*:refs/tags/*'     # The last release is in the version
+          mkdir bin && tar -C bin --strip-components 1 -xzf archive/*.tar.gz
+          sudo SNAPCRAFT_BUILD_ENVIRONMENT=host sh .github/package-snap.sh bin "$VERSION" dist ${{ github.run_number }}
+      - name: Run the package
+        run: python3 .github/smoke-test.py dist/*.snap
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AmigaEmu-linux-x64-snap
+          path: dist/*.snap
+          if-no-files-found: error
+
   sanitizers:
     name: Linux (tests, ASan + UBSan)
     runs-on: ubuntu-24.04

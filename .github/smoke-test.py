@@ -3,18 +3,25 @@
 smoke-test.py <package> : a file of a release
   .zip, .tar.gz : extracted
   .deb          : installed with apt (sudo), then removed
+  .snap         : installed with snap (sudo), then removed
   -setup.exe    : installed for the current user in a temporary folder, then uninstalled
 """
 import pathlib, shutil, struct, subprocess, sys, tempfile, time
 
 archive = pathlib.Path(sys.argv[1]).resolve()
-work = pathlib.Path(tempfile.mkdtemp())
+# A snap has its own /tmp, and does not see the hidden folders of the user
+work = pathlib.Path(tempfile.mkdtemp(prefix="amigaemu-", dir=pathlib.Path.home() if archive.suffix == ".snap" else None))
 uninstall = None
 if archive.suffix == ".deb":
     subprocess.run(["sudo", "apt-get", "install", "-y", archive], check=True)
     exe = pathlib.Path("/usr/bin/amigaemu")
     subprocess.run(["amigaemu-steam", "--help"], check=True)
     uninstall = ["sudo", "apt-get", "remove", "-y", "amigaemu"]
+elif archive.suffix == ".snap":
+    # --dangerous : not signed by the Snap Store. Still confined
+    subprocess.run(["sudo", "snap", "install", "--dangerous", archive], check=True)
+    exe = pathlib.Path("/snap/bin/amigaemu")
+    uninstall = ["sudo", "snap", "remove", "--purge", "amigaemu"]
 elif archive.suffix == ".exe":
     folder = work / "AmigaEmu"
     silent = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
