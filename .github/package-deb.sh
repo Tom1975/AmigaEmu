@@ -1,14 +1,20 @@
 #!/bin/sh
 # Makes the Debian package (Debian, Ubuntu, Mint...) : menu entry, icon, "amigaemu" and "amigaemu-steam" commands
-# package-deb.sh <folder with AmigaEmu and libopenal> <version> <output folder>
+# package-deb.sh <folder with AmigaEmu and libopenal> <version> <output folder> [<build number>]
 set -eu
 umask 022
 bin=$1 out=$3
 root=$(cd "$(dirname "$0")/.." && pwd)
 name="AmigaEmu-$(printf %s "$2" | tr -c 'A-Za-z0-9_.-' '_')-linux-x64"
 
-# v1.2.0 -> 1.2.0, v1.2.0-rc1 -> 1.2.0~rc1 (older than 1.2.0). Not a release (branch) : 0~name, older than any release
-version=$(printf %s "$2" | sed -E '/^v?[0-9]+\.[0-9]/!s/^/0~/; s/^v//; s/-/~/g; s/[^A-Za-z0-9.+~]/./g')
+# v1.2.0 -> 1.2.0, v1.2.0-rc1 -> 1.2.0~rc1 (older than 1.2.0).
+# Not a release (branch) : last release + build number, 1.2.0+34.develop. Each build is newer than the previous one,
+# or the installer of Ubuntu refuses it as already installed, and older than the next release
+version=$(printf %s "$2" | sed 's/^v//; s/-/~/g; s/[^A-Za-z0-9.+~]/./g')
+if ! printf %s "$2" | grep -Eq '^v?[0-9]+\.[0-9]'; then
+   last=$(git -C "$root" tag -l | sed -nE 's/^v?([0-9]+(\.[0-9]+)+)$/\1/p' | sort -V | tail -n 1)
+   version="${last:-0}+${4:-0}.$version"
+fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

@@ -85,7 +85,9 @@ jobs:
       - name: Package
         run: sh .github/package-unix.sh build/AmigaEmu "$VERSION" linux-x64 dist
       - name: Debian package
-        run: sh .github/package-deb.sh build/AmigaEmu "$VERSION" dist
+        run: |
+          git fetch --quiet --depth 1 origin 'refs/tags/*:refs/tags/*'     # The last release is in the version
+          sh .github/package-deb.sh build/AmigaEmu "$VERSION" dist ${{ github.run_number }}
       - name: Run the packages
         run: |
           python3 .github/smoke-test.py dist/*.tar.gz
