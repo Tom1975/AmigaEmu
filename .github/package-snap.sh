@@ -6,8 +6,6 @@ set -eu
 umask 022
 bin=$1
 root=$(cd "$(dirname "$0")/.." && pwd)
-mkdir -p "$3"
-out=$(cd "$3" && pwd)
 name="AmigaEmu-$(printf %s "$2" | tr -c 'A-Za-z0-9_.-' '_')-linux-x64"
 
 # At most 32 characters, the last one is not a punctuation mark
@@ -30,5 +28,8 @@ install -s -m 644 "$bin"/libopenal.so.1 "$lib/"
 echo "Installed by the package : the configuration is in ~/snap/amigaemu/current/.local/share/AmigaEmu" > "$lib/installed.txt"
 install -m 644 "$root/README.md" "$root/LICENSE" "$bin"/licenses/*.txt "$doc/"
 
-(cd "$work" && snapcraft pack --output "$out/$name.snap") >&2
-echo "$out/$name.snap"
+mkdir -p "$3"
+# snapcraft only writes in its own project folder
+(cd "$work" && snapcraft pack --output package.snap) >&2
+mv "$work/package.snap" "$3/$name.snap"
+echo "$3/$name.snap"
